@@ -16,6 +16,8 @@ module f3_pocket_top (
 
 	// APF bridge bus
 	input  wire [31:0] bridge_addr,
+	input  wire        bridge_rd,
+	output wire [31:0] nv_bridge_rd_data,
 	input  wire        bridge_wr,
 	input  wire [31:0] bridge_wr_data,
 
@@ -117,6 +119,14 @@ module f3_pocket_top (
 	wire         service_mode;
 	wire         dbg_overlay;
 	wire [1:0]   audio_boost;
+	wire [1:0]   screen_orient;
+
+	wire         nv_wr;
+	wire [5:0]   nv_addr;
+	wire [15:0]  nv_data;
+	wire [5:0]   nv_sv_addr;
+	wire [15:0]  nv_sv_data;
+	wire         nv_wrote;
 
 	wire         ioctl_download;
 	wire         ioctl_wr;
@@ -126,11 +136,14 @@ module f3_pocket_top (
 	wire         ioctl_wait;
 
 	wire         fifo_ovf;
+	wire         vbl_rise;
 
 	pk_io u_pk_io (
 		.clk_74a        ( clk_74a ),
 		.apf_reset_n    ( apf_reset_n ),
 		.bridge_addr    ( bridge_addr ),
+		.bridge_rd      ( bridge_rd ),
+		.nv_bridge_rd_data ( nv_bridge_rd_data ),
 		.bridge_wr      ( bridge_wr ),
 		.bridge_wr_data ( bridge_wr_data ),
 		.pad_key        ( pad_key ),
@@ -139,6 +152,7 @@ module f3_pocket_top (
 		.clk_sys        ( clk_sys ),
 		.clk_ram        ( clk_ram ),
 		.pll_locked     ( pll_locked ),
+		.vbl_rise       ( vbl_rise ),
 		.status         ( status ),
 		.joystick_0     ( joystick_0 ),
 		.joystick_1     ( joystick_1 ),
@@ -146,6 +160,14 @@ module f3_pocket_top (
 		.service_mode   ( service_mode ),
 		.dbg_overlay    ( dbg_overlay ),
 		.audio_boost    ( audio_boost ),
+		.screen_orient  ( screen_orient ),
+
+		.nv_wr          ( nv_wr ),
+		.nv_addr        ( nv_addr ),
+		.nv_data        ( nv_data ),
+		.nv_sv_addr     ( nv_sv_addr ),
+		.nv_sv_data     ( nv_sv_data ),
+		.nv_wrote       ( nv_wrote ),
 
 		.ioctl_download ( ioctl_download ),
 		.ioctl_wr       ( ioctl_wr ),
@@ -745,7 +767,7 @@ module f3_pocket_top (
 	wire [2:0]  snd_bank;
 	wire        snd_bank_en;
 
-	wire vbl_rise, hblank, vblank;
+	wire hblank, vblank;
 	wire [2:0] vid_div;
 	wire [8:0] vid_hcnt, vid_vcnt;
 
@@ -928,10 +950,10 @@ module f3_pocket_top (
 		.six_button ( 1'b1 ),
 		.pause      ( 1'b0 ),
 		.test_sw    ( service_mode ),
-		.nv_wr      ( ), .nv_addr ( ), .nv_data ( ),
+		.nv_wr      ( nv_wr ), .nv_addr ( nv_addr ), .nv_data ( nv_data ),
 		.hs_pause   ( 1'b0 ), .hs_addr ( 16'd0 ), .hs_wdata ( 16'd0 ),
 		.hs_be      ( 2'b00 ), .hs_we ( 1'b0 ), .hs_q ( ),
-		.nv_sv_addr ( 6'd0 ), .nv_sv_data ( ), .nv_wrote ( ),
+		.nv_sv_addr ( nv_sv_addr ), .nv_sv_data ( nv_sv_data ), .nv_wrote ( nv_wrote ),
 
 		.ctrl0      ( vctrl0 ),
 		.ctrl1      ( vctrl1 ),
@@ -1131,11 +1153,31 @@ module f3_pocket_top (
 		.vsync      ( vid_vsync )
 	);
 
-	// Direct APF video generation. The rayforce_video self-test hex page is
-	// shown only on demand (Debug Overlay interact or L1+R1); the boot no longer
-	// shows it while pal_wr_cnt == 0, so a release starts straight into the game.
-	assign video_rgb = dbg_overlay ? {dbg_vid_r, dbg_vid_g, dbg_vid_b} : game_rgb;
+	// Direct APF video generation + dynamic scaler slot signaling for TATE rotation.
+	// Vertical (TATE) Taito F3 games:
+	//   0=rayforce, 6=gunlock, 7=rayforcej, 11=gseeker, 12=spcinv95, 18=gekiridn, 32=tcobra2
+	// video.json scaler_modes:
+	//   0: 320x224 rot 0,   1: 320x232 rot 0
+	//   2: 320x224 rot 90,  3: 320x232 rot 90  (CW = upright for F3 vertical games)
+	//   4: 320x224 rot 270, 5: 320x232 rot 270 (CCW)
+	wire is_vert_game = (cfg_game == 6'd0)  || (cfg_game == 6'd6)  || (cfg_game == 6'd7) ||
+	                    (cfg_game == 6'd11) || (cfg_game == 6'd12) || (cfg_game == 6'd18) ||
+	                    (cfg_game == 6'd32);
+	wire is_232_lines = (cfg_vis == 2'd1);
+	wire [1:0] eff_rot = (screen_orient == 2'd0) ? (is_vert_game ? 2'd1 : 2'd0) :
+	                     (screen_orient == 2'd1) ? 2'd0 :
+	                     (screen_orient == 2'd2) ? 2'd1 :
+	                                               2'd2;
+	wire [2:0] scaler_slot = (eff_rot == 2'd0) ? (is_232_lines ? 3'd1 : 3'd0) :
+	                         (eff_rot == 2'd1) ? (is_232_lines ? 3'd3 : 3'd2) :
+	                                             (is_232_lines ? 3'd5 : 3'd4);
+
+	// APF end-of-line Set Scaler Slot command during non-vsync blanking:
+	//   [23:13] = slot index (0..7), [12:3] = 0, [2:0] = 3'b000
+	wire [23:0] active_rgb  = dbg_overlay ? {dbg_vid_r, dbg_vid_g, dbg_vid_b} : game_rgb;
+	wire [23:0] endline_cmd = {8'd0, scaler_slot, 10'd0, 3'b000};
 	assign video_de  = !hblank && !vblank;
+	assign video_rgb = video_de ? active_rgb : (vid_vsync ? 24'h000000 : endline_cmd);
 	assign video_hs  = vid_hsync;
 	assign video_vs  = vid_vsync;
 

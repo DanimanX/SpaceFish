@@ -8,10 +8,12 @@
 module pk_io #(
 	parameter [31:0] INTERACT_BASE = 32'hF000_0000
 ) (
-	// ---- APF side ----------------------------------------------------------
+	// ---- APF bridge bus ----------------------------------------------------
 	input  wire        clk_74a,          // APF bridge clock (74.25 MHz)
 	input  wire        apf_reset_n,
 	input  wire [31:0] bridge_addr,      // synchronous to clk_74a
+	input  wire        bridge_rd,
+	output reg  [31:0] nv_bridge_rd_data = 32'hFFFF_FFFF,
 	input  wire        bridge_wr,
 	input  wire [31:0] bridge_wr_data,
 
@@ -23,6 +25,7 @@ module pk_io #(
 	input  wire        clk_sys,          // 53.37 MHz
 	input  wire        clk_ram,          // 97.03 MHz (ioctl_* & FIFO read domain)
 	input  wire        pll_locked,
+	input  wire        vbl_rise,         // 1-cycle vblank pulse in clk_sys (~59.19 Hz)
 
 	output reg  [127:0] status = 128'd0,
 	output reg  [31:0] joystick_0 = 32'd0,
@@ -31,6 +34,15 @@ module pk_io #(
 	output reg         service_mode = 1'b0,
 	output reg         dbg_overlay = 1'b0,
 	output reg  [1:0]  audio_boost = 2'd0,
+	output reg  [1:0]  screen_orient = 2'd0,
+
+	// ---- 93C46 EEPROM NVRAM (clk_sys domain) -------------------------------
+	output reg         nv_wr = 1'b0,
+	output reg  [5:0]  nv_addr = 6'd0,
+	output reg  [15:0] nv_data = 16'd0,
+	output reg  [5:0]  nv_sv_addr = 6'd0,
+	input  wire [15:0] nv_sv_data,
+	input  wire        nv_wrote,
 
 	output reg         ioctl_download = 1'b0,
 	output reg         ioctl_wr = 1'b0,
@@ -49,7 +61,10 @@ module pk_io #(
 	reg reset_tog_74 = 1'b0;   // toggles on each Reset Core action (CDC-safe)
 	reg service_check_74 = 1'b0;
 	reg dbg_overlay_74 = 1'b0;
-	reg [1:0] boost_list_74 = 2'd0;
+	reg [1:0] boost_list_74 = 2'd2;
+	reg [1:0] orient_list_74 = 2'd0;
+	reg [1:0] turbo_rate_74 = 2'd0;
+	reg [3:0] turbo_mask_74 = 4'd0;
 
 	// The Pocket menu's own reset arrives as host commands Reset Enter/Exit,
 	// which only move apf_reset_n (core_bridge_cmd). Its rising edge (Reset
@@ -69,6 +84,18 @@ module pk_io #(
 			end else if (bridge_addr == (INTERACT_BASE + 32'hC)) begin
 				// either byte order: bridge_endian_little may swap the value's bytes
 				dbg_overlay_74 <= bridge_wr_data[0] | bridge_wr_data[24];
+			end else if (bridge_addr == (INTERACT_BASE + 32'h10)) begin
+				orient_list_74 <= bridge_wr_data[1:0];
+			end else if (bridge_addr == (INTERACT_BASE + 32'h14)) begin
+				turbo_rate_74 <= bridge_wr_data[1:0];
+			end else if (bridge_addr == (INTERACT_BASE + 32'h18)) begin
+				turbo_mask_74[0] <= bridge_wr_data[0] | bridge_wr_data[24];
+			end else if (bridge_addr == (INTERACT_BASE + 32'h1C)) begin
+				turbo_mask_74[1] <= bridge_wr_data[0] | bridge_wr_data[24];
+			end else if (bridge_addr == (INTERACT_BASE + 32'h20)) begin
+				turbo_mask_74[2] <= bridge_wr_data[0] | bridge_wr_data[24];
+			end else if (bridge_addr == (INTERACT_BASE + 32'h24)) begin
+				turbo_mask_74[3] <= bridge_wr_data[0] | bridge_wr_data[24];
 			end
 		end
 	end
@@ -78,8 +105,11 @@ module pk_io #(
 	// could be missed, so the reset request crosses as a toggle and is then
 	// stretched to 65536 clk_sys cycles (~1.2 ms) so every block sees it.
 	reg [2:0] rst_act_sync = 3'd0;
-	reg [1:0] srv_sync;
-	reg [1:0] ovl_sync;
+	reg [1:0] srv_sync = 2'd0;
+	reg [1:0] ovl_sync = 2'd0;
+	reg [1:0] orient_sync = 2'd0;
+	reg [1:0] turbo_rate_sync = 2'd0;
+	reg [3:0] turbo_mask_sync = 4'd0;
 	// L1+R1 held ~20 ms toggles the debug overlay, independent of interact
 	reg [20:0] ovl_hold = 21'd0;
 	reg        ovl_tog  = 1'b0;
@@ -90,13 +120,16 @@ module pk_io #(
 			if (ovl_hold == 21'h0FFFFF) ovl_tog <= ~ovl_tog;
 		end
 	end
-	reg [1:0] bst_sync;
+	reg [1:0] bst_sync = 2'd2;
 	reg [15:0] rst_stretch = 16'd0;
 	always @(posedge clk_sys) begin
-		rst_act_sync <= {rst_act_sync[1:0], reset_tog_74};
-		srv_sync     <= {srv_sync[0], service_check_74};
-		ovl_sync     <= {ovl_sync[0], dbg_overlay_74};
-		bst_sync     <= boost_list_74; // static select
+		rst_act_sync    <= {rst_act_sync[1:0], reset_tog_74};
+		srv_sync        <= {srv_sync[0], service_check_74};
+		ovl_sync        <= {ovl_sync[0], dbg_overlay_74};
+		bst_sync        <= boost_list_74; // static select
+		orient_sync     <= orient_list_74;
+		turbo_rate_sync <= turbo_rate_74;
+		turbo_mask_sync <= turbo_mask_74;
 
 		if (rst_act_sync[2] ^ rst_act_sync[1]) rst_stretch <= 16'hFFFF;
 		else if (rst_stretch != 16'd0)         rst_stretch <= rst_stretch - 16'd1;
@@ -105,8 +138,130 @@ module pk_io #(
 		service_mode   <= srv_sync[1];
 		dbg_overlay    <= ovl_sync[1] ^ ovl_tog;
 		audio_boost    <= bst_sync;
+		screen_orient  <= orient_sync;
 		status[2]      <= srv_sync[1]; // MiSTer status[2] = Service Mode
 		status[17:16]  <= bst_sync;    // MiSTer status[17:16] = Audio Boost
+	end
+
+	// -------------------------------------------------------------------------
+	// 1b. 93C46 EEPROM NVRAM Bridge (Slot 2 @ 0x1000_0000..0x1000_007F)
+	// -------------------------------------------------------------------------
+	// 32 x 16-bit x2 shadow RAMs (128 bytes = 64 x 16-bit EEPROM words).
+	// Inferred as Cyclone V MLAB (~32 MLAB cells, 0 M10K blocks) to save ALMs.
+	(* ramstyle = "MLAB, no_rw_check" *) reg [15:0] nv_shadow_lo [0:31];
+	(* ramstyle = "MLAB, no_rw_check" *) reg [15:0] nv_shadow_hi [0:31];
+	integer nv_i;
+	initial begin
+		for (nv_i = 0; nv_i < 32; nv_i = nv_i + 1) begin
+			nv_shadow_lo[nv_i] = 16'hFFFF;
+			nv_shadow_hi[nv_i] = 16'hFFFF;
+		end
+	end
+
+	wire is_nvram_addr = (bridge_addr[31:8] == 24'h100000) && !bridge_addr[7]; // 0x1000_0000..0x1000_007F
+
+	// Boot load path: clk_74a bridge_wr -> clk_sys nv_wr (2x 16-bit writes)
+	reg  [4:0] nv_ld_waddr_74 = 5'd0;
+	reg [31:0] nv_ld_wdata_74 = 32'hFFFF_FFFF;
+	reg        nv_ld_tog_74   = 1'b0;
+
+	// Save mirror path: clk_sys nv_wrote -> scan 64 words -> clk_74a nv_shadow
+	reg        nv_scan_active = 1'b0;
+	reg        nv_scan_wait   = 1'b0;
+	reg        nv_rescan      = 1'b0;
+	reg  [5:0] nv_scan_idx    = 6'd0;
+	reg [15:0] nv_scan_data   = 16'hFFFF;
+	reg        nv_scan_tog    = 1'b0;
+	reg        nv_ack_tog_74  = 1'b0;
+
+	reg  [2:0] nv_scan_tog_74 = 3'd0;
+	wire       nv_br_wr       = bridge_wr && is_nvram_addr;
+	wire       nv_scan_edge   = nv_scan_tog_74[2] ^ nv_scan_tog_74[1];
+	wire       nv_wr_lo       = nv_br_wr || (nv_scan_edge && !nv_scan_idx[0]);
+	wire       nv_wr_hi       = nv_br_wr || (nv_scan_edge &&  nv_scan_idx[0]);
+	wire [4:0] nv_waddr       = nv_br_wr ? bridge_addr[6:2] : nv_scan_idx[5:1];
+	wire [15:0] nv_wdata_lo   = nv_br_wr ? bridge_wr_data[15:0]  : nv_scan_data;
+	wire [15:0] nv_wdata_hi   = nv_br_wr ? bridge_wr_data[31:16] : nv_scan_data;
+
+	always @(posedge clk_74a) begin
+		nv_scan_tog_74 <= {nv_scan_tog_74[1:0], nv_scan_tog};
+
+		if (nv_wr_lo) nv_shadow_lo[nv_waddr] <= nv_wdata_lo;
+		if (nv_wr_hi) nv_shadow_hi[nv_waddr] <= nv_wdata_hi;
+
+		if (nv_br_wr) begin
+			nv_ld_waddr_74 <= bridge_addr[6:2];
+			nv_ld_wdata_74 <= bridge_wr_data;
+			nv_ld_tog_74   <= ~nv_ld_tog_74;
+		end else if (nv_scan_edge) begin
+			nv_ack_tog_74  <= ~nv_ack_tog_74;
+		end
+
+		if (bridge_rd && is_nvram_addr) begin
+			nv_bridge_rd_data <= {nv_shadow_hi[bridge_addr[6:2]], nv_shadow_lo[bridge_addr[6:2]]};
+		end
+	end
+
+	reg [2:0] nv_ld_sync_sys  = 3'd0;
+	reg       nv_ld_hi_pend   = 1'b0;
+	reg [4:0] nv_ld_addr_sys  = 5'd0;
+	reg [15:0] nv_ld_hi_sys   = 16'hFFFF;
+
+	reg [2:0] nv_ack_sync_sys = 3'd0;
+	always @(posedge clk_sys) begin
+		nv_ld_sync_sys  <= {nv_ld_sync_sys[1:0], nv_ld_tog_74};
+		nv_ack_sync_sys <= {nv_ack_sync_sys[1:0], nv_ack_tog_74};
+		nv_wr           <= 1'b0;
+
+		if (nv_ld_sync_sys[2] ^ nv_ld_sync_sys[1]) begin
+			nv_wr          <= 1'b1;
+			nv_addr        <= {nv_ld_waddr_74, 1'b0};
+			nv_data        <= nv_ld_wdata_74[15:0];
+			nv_ld_addr_sys <= nv_ld_waddr_74;
+			nv_ld_hi_sys   <= nv_ld_wdata_74[31:16];
+			nv_ld_hi_pend  <= 1'b1;
+		end else if (nv_ld_hi_pend) begin
+			nv_wr          <= 1'b1;
+			nv_addr        <= {nv_ld_addr_sys, 1'b1};
+			nv_data        <= nv_ld_hi_sys;
+			nv_ld_hi_pend  <= 1'b0;
+		end
+
+		// Mirror EEPROM back to clk_74a shadow whenever the game writes to it
+		if (nv_wrote) begin
+			if (!nv_scan_active) begin
+				nv_scan_active <= 1'b1;
+				nv_scan_idx    <= 6'd0;
+				nv_sv_addr     <= 6'd0;
+				nv_scan_wait   <= 1'b0;
+				nv_rescan      <= 1'b0;
+			end else begin
+				nv_rescan <= 1'b1;
+			end
+		end else if (nv_scan_active) begin
+			if (!nv_scan_wait) begin
+				nv_sv_addr   <= nv_scan_idx;
+				nv_scan_data <= nv_sv_data;
+				nv_scan_tog  <= ~nv_scan_tog;
+				nv_scan_wait <= 1'b1;
+			end else if (nv_ack_sync_sys[2] ^ nv_ack_sync_sys[1]) begin
+				nv_scan_wait <= 1'b0;
+				if (nv_scan_idx == 6'd63) begin
+					if (nv_rescan) begin
+						nv_rescan   <= 1'b0;
+						nv_scan_idx <= 6'd0;
+						nv_sv_addr  <= 6'd0;
+					end else begin
+						nv_scan_active <= 1'b0;
+						nv_scan_idx    <= 6'd0;
+						nv_sv_addr     <= 6'd0;
+					end
+				end else begin
+					nv_scan_idx <= nv_scan_idx + 6'd1;
+					nv_sv_addr  <= nv_scan_idx + 6'd1;
+				end
+			end
+		end
 	end
 
 	// -------------------------------------------------------------------------
@@ -332,15 +487,38 @@ module pk_io #(
 	//   [11] Coin
 	//   [12] Service / Test
 	//   [13] Pause
+	// Frame-synchronized Turbo / Auto-Fire generator (~59.19 Hz vbl_rise)
+	//   turbo_rate_sync: 0=Off, 1=10 Hz (3 on/3 off), 2=15 Hz (2 on/2 off), 3=30 Hz (1 on/1 off)
+	reg [1:0] turbo_cnt4 = 2'd0;
+	reg [2:0] turbo_cnt6 = 3'd0;
+	wire turbo_any_held = (pad_key[7] & turbo_mask_sync[0]) |
+	                      (pad_key[5] & turbo_mask_sync[1]) |
+	                      (pad_key[4] & turbo_mask_sync[2]) |
+	                      (pad_key[6] & turbo_mask_sync[3]);
+	always @(posedge clk_sys) begin
+		if (!turbo_any_held || turbo_rate_sync == 2'd0) begin
+			turbo_cnt4 <= 2'd0;
+			turbo_cnt6 <= 3'd0;
+		end else if (vbl_rise) begin
+			turbo_cnt4 <= turbo_cnt4 + 2'd1;
+			turbo_cnt6 <= (turbo_cnt6 == 3'd5) ? 3'd0 : (turbo_cnt6 + 3'd1);
+		end
+	end
+
+	wire turbo_pulse = (turbo_rate_sync == 2'd0) ? 1'b1 :
+	                   (turbo_rate_sync == 2'd1) ? (turbo_cnt6 < 3'd3) :
+	                   (turbo_rate_sync == 2'd2) ? (~turbo_cnt4[1]) :
+	                                               (~turbo_cnt4[0]);
+
 	always @(posedge clk_sys) begin
 		joystick_0[0]  <= pad_key[3];  // Right
 		joystick_0[1]  <= pad_key[2];  // Left
 		joystick_0[2]  <= pad_key[1];  // Down
 		joystick_0[3]  <= pad_key[0];  // Up
-		joystick_0[4]  <= pad_key[7];  // Button 1 (Y)
-		joystick_0[5]  <= pad_key[5];  // Button 2 (B)
-		joystick_0[6]  <= pad_key[4];  // Button 3 (A)
-		joystick_0[7]  <= pad_key[6];  // Button 4 (X)
+		joystick_0[4]  <= pad_key[7] & (turbo_mask_sync[0] ? turbo_pulse : 1'b1); // Button 1 (Y)
+		joystick_0[5]  <= pad_key[5] & (turbo_mask_sync[1] ? turbo_pulse : 1'b1); // Button 2 (B)
+		joystick_0[6]  <= pad_key[4] & (turbo_mask_sync[2] ? turbo_pulse : 1'b1); // Button 3 (A)
+		joystick_0[7]  <= pad_key[6] & (turbo_mask_sync[3] ? turbo_pulse : 1'b1); // Button 4 (X)
 		joystick_0[8]  <= pad_key[8];  // Button 5 (L)
 		joystick_0[9]  <= pad_key[9];  // Button 6 (R)
 		joystick_0[10] <= pad_key[15]; // Start

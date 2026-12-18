@@ -240,10 +240,12 @@ assign vpll_feed = 1'bZ;
 assign aux_scl   = 1'bZ;
 
 wire [31:0] cmd_bridge_rd_data;
+wire [31:0] nv_bridge_rd_data;
 
 always @(*) begin
     casex(bridge_addr)
-    default:     bridge_rd_data <= 0;
+    default:      bridge_rd_data <= 0;
+    32'h100000xx: bridge_rd_data <= nv_bridge_rd_data;
     32'hF8xxxxxx: bridge_rd_data <= cmd_bridge_rd_data;
     endcase
 end
@@ -345,6 +347,8 @@ f3_pocket_top if3 (
     .apf_reset_n                ( reset_n ),
 
     .bridge_addr                ( bridge_addr ),
+    .bridge_rd                  ( bridge_rd ),
+    .nv_bridge_rd_data          ( nv_bridge_rd_data ),
     .bridge_wr                  ( bridge_wr ),
     .bridge_wr_data             ( bridge_wr_data ),
 

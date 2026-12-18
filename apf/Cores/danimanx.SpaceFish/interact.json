@@ -47,6 +47,82 @@
                     { "name": "16x", "value": 3 }
                 ],
                 "defaultval": 2
+            },
+            {
+                "name": "Screen Orientation",
+                "id": 4,
+                "type": "list",
+                "enabled": true,
+                "persist": true,
+                "writeonly": true,
+                "address": "0xF0000010",
+                "options": [
+                    { "name": "Auto", "value": 0 },
+                    { "name": "Horizontal (0)", "value": 1 },
+                    { "name": "Vertical CW (90)", "value": 2 },
+                    { "name": "Vertical CCW (270)", "value": 3 }
+                ],
+                "defaultval": 0
+            },
+            {
+                "name": "Turbo Rate",
+                "id": 5,
+                "type": "list",
+                "enabled": true,
+                "persist": true,
+                "writeonly": true,
+                "address": "0xF0000014",
+                "options": [
+                    { "name": "Off", "value": 0 },
+                    { "name": "10 Hz", "value": 1 },
+                    { "name": "15 Hz", "value": 2 },
+                    { "name": "30 Hz", "value": 3 }
+                ],
+                "defaultval": 0
+            },
+            {
+                "name": "Turbo Button 1",
+                "id": 6,
+                "type": "check",
+                "enabled": true,
+                "persist": true,
+                "writeonly": true,
+                "address": "0xF0000018",
+                "value": 1,
+                "defaultval": 0
+            },
+            {
+                "name": "Turbo Button 2",
+                "id": 7,
+                "type": "check",
+                "enabled": true,
+                "persist": true,
+                "writeonly": true,
+                "address": "0xF000001C",
+                "value": 1,
+                "defaultval": 0
+            },
+            {
+                "name": "Turbo Button 3",
+                "id": 8,
+                "type": "check",
+                "enabled": true,
+                "persist": true,
+                "writeonly": true,
+                "address": "0xF0000020",
+                "value": 1,
+                "defaultval": 0
+            },
+            {
+                "name": "Turbo Button 4",
+                "id": 9,
+                "type": "check",
+                "enabled": true,
+                "persist": true,
+                "writeonly": true,
+                "address": "0xF0000024",
+                "value": 1,
+                "defaultval": 0
             }
         ],
         "messages": null

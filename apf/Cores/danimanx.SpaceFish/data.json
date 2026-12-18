@@ -23,6 +23,18 @@
                 ],
                 "address": "0x00000000",
                 "nonvolatile": false
+            },
+            {
+                "name": "EEPROM",
+                "id": 2,
+                "required": false,
+                "parameters": "0x26",
+                "extensions": [
+                    "sav"
+                ],
+                "address": "0x10000000",
+                "size_maximum": "0x80",
+                "nonvolatile": true
             }
         ]
     }

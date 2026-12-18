@@ -20,7 +20,10 @@ An openFPGA port of the **Taito F3 Arcade System** for the **Analogue Pocket**, 
 - **Cycle-Accurate Video:** Native 320x224 / 320x240 RGB 24-bit output with support for both standard and extended playfields (`cfg_extend`).
 - **Ensoniq OTIS Sound Synthesis:** ES5505 32-voice sound engine + MB87078 attenuator driven by a dedicated 68000 sound CPU, streamed directly to the Pocket's 48 kHz stereo I2S DAC.
 - **Automated Self-Configuring ROMs:** ROMs built with `tools/build_rom.py` pack hardware configuration tags (visarea, extend mode, map profile, and palette width) into a compact 16-byte header, configuring the hardware on the fly upon loading.
-- **Full Dock & Custom Controls Support:** Configured for handheld and dock play with customizable action buttons and Start+Select chords.
+- **TATE / Screen Rotation Support:** Automatic hardware scaler rotation (`90° CW`) for vertical Taito F3 shooters (*Ray Force*, *Gunlock*, *Gekirindan*, *Grid Seeker*, *Twin Cobra II*, *Space Invaders '95*), plus manual override in Core Settings (`Auto`, `Horizontal (0)`, `Vertical CW (90)`, `Vertical CCW (270)`).
+- **Configurable Turbo / Auto-Fire:** Frame-synchronized auto-fire (`Off`, `10 Hz`, `15 Hz`, `30 Hz`) with independent per-button enable for Buttons 1–4 in Core Settings.
+- **Persistent 93C46 EEPROM NVRAM:** Automatic load and save of per-game `.sav` EEPROM data (`/Saves/taitof3/danimanx.SpaceFish/<game>.sav`) for cabinet settings, high scores, and clean subsequent boots on titles like *Bubble Memories*.
+- **Full Dock & Custom Controls Support:** Configured for handheld and dock play with APF-compliant remappable action buttons and Start+Select chords.
 
 ---
 
@@ -69,7 +72,7 @@ An openFPGA port of the **Taito F3 Arcade System** for the **Analogue Pocket**, 
 
 ## Installation & Setup
 
-1. Download the latest release ZIP from the [Releases](Release/) folder (`SpaceFish_Pocket_v1.0.1.zip`).
+1. Download the latest release ZIP from the [Releases](Release/) folder (`SpaceFish_Pocket_v1.2.0.zip`).
 2. Extract the contents directly to the root of your Analogue Pocket MicroSD card:
    ```
    /
@@ -142,7 +145,7 @@ An openFPGA port of the **Taito F3 Arcade System** for the **Analogue Pocket**, 
 ```bash
 python3 tools/package_pocket.py
 ```
-This generates the bit-reversed `bitstream.rbf_r`, copies the APF metadata, and creates `Release/SpaceFish_Pocket_v1.0.1.zip`.
+This generates the bit-reversed `bitstream.rbf_r`, copies the APF metadata, and creates `Release/SpaceFish_Pocket_v1.2.0.zip`.
 
 ---
 
