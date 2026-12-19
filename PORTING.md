@@ -111,3 +111,7 @@ Resource note: the 308 M10K blocks are already used (section 4) and the LABs are
 **lite** layer (`ANALOGIZER_LITE` in `pocket_spacefish.qsf`): RGBS at 15 kHz and DB15 / NES / SNES only. The
 scandoubler / HQ2x line buffers, Y/C, YPbPr and the PlayStation, N64 and PC Engine readers are left out until there is
 room; the full layer can be built by hand with the workflow's `variant = full`. See [`Analogizer.md`](Analogizer.md).
+
+To make it fit, `SPACEFISH_NO_DEBUG` (also in the QSF) removes the core's debug overlay: `rayforce_video` keeps only the raster
+timing and the `dbg_*` counters that fed the overlay are optimised away (about 600 registers). The CI build then fits
+(18,078 ALMs) and meets timing.
