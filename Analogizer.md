@@ -14,10 +14,9 @@ scandoubler (scanlines, HQ2x) and the PlayStation, N64 and PC Engine controllers
 all 308 M10K blocks and most of the LABs, and those stages need RAM and logic that are not free. They can come back
 when there is room (see [Lite and full builds](#lite-and-full-builds)).
 
-**Status: the code is complete, but it does not fit yet.** Even the lite build needs more LABs than the device has
-(1872 required, 1848 available, in the last run): the official core already fills the FPGA (98 % of the ALMs), so there
-is no room for the layer until logic is freed elsewhere (see [Where to find room](#where-to-find-room)). Nothing has
-been tested on hardware.
+**Status: it builds, fits and meets timing in GitHub Actions (run 50526873474, Quartus 23.1); not tested on
+hardware.** It fits only because this branch also **removes the debug overlay of the core** (see
+[Debug overlay removed](#debug-overlay-removed)): without that, even the lite layer did not fit.
 
 ## Before you use it
 
@@ -79,9 +78,10 @@ Copy the packaged `Cores`, `Assets` and `Platforms` folders as described in the 
 | `src/fpga/analogizer/` (new) | Analogizer layer: wrapper (`analogizer_layer.sv`), openFPGA_Pocket_Analogizer v1.4 RTL, SNAC readers, scandoubler, `.qip`, `.sdc` and Verilator benches (`sim/`). Copied from the Sega X Board `analogizer` branch (commit 1744606) |
 | `src/fpga/analogizer/rtl/openFPGA_Pocket_Analogizer.v`, `..._SNAC.sv` | Macro `ANALOGIZER_LITE` removes the scandoubler, Y/C, YPbPr, PlayStation, N64, PC Engine and GunCon blocks (see below) |
 | `src/fpga/analogizer/rtl/hq2x.sv` | Full layer only: the `hq2x_buf` RAMs can be forced into MLAB with `ANALOGIZER_LINEBUF_MLAB` |
-| `src/fpga/pocket_rtl/f3_pocket_top.sv` | New `ana_*` outputs: a tap of the native raster, without registers (RGB, syncs, blanking, pixel enable on `clk_sys`) |
+| `src/fpga/pocket_rtl/f3_pocket_top.sv` | `dbg_overlay` forced off under `SPACEFISH_NO_DEBUG`. New `ana_*` outputs: a tap of the native raster, without registers (RGB, syncs, blanking, pixel enable on `clk_sys`) |
 | `src/fpga/core/core_top.v` | Cartridge port driven by the layer instead of tied off; SNAC pads merged into player 1; `analogizer.bin` written at `0xF7xxxxxx` (read-back and Pocket blanking only in the full layer) |
-| `src/fpga/pocket_spacefish.qsf` | Adds `analogizer/analogizer.qip`, `ANALOGIZER_LITE=1` and `ANALOGIZER_LINEBUF_MLAB=1` |
+| `src/fpga/pocket_spacefish.qsf` | Adds `analogizer/analogizer.qip`, `ANALOGIZER_LITE=1`, `SPACEFISH_NO_DEBUG=1` and `ANALOGIZER_LINEBUF_MLAB=1` |
+| `upstream/Arcade-taitoF3_MiSTer/rtl/rayforce_video.sv` | Macro `SPACEFISH_NO_DEBUG`: diagnostic page removed, raster timing kept |
 | `apf/Cores/danimanx.SpaceFish/core.json` | Platform id `analogizer`, `cartridge_adapter` 0 |
 | `apf/Cores/danimanx.SpaceFish/data.json` | Data slot 10, `analogizer.bin` at `0xF7000000` |
 | `.github/workflows/analogizer-*.yml`, `tools/analogizer_ci/` (new) | CI, see [Build](#build) |
@@ -144,38 +144,42 @@ Artifacts are the reversed bitstream, the Quartus reports and the package (`Spac
 `v*-analogizer.*` runs `analogizer-release.yml`, which turns the last successful, timing-clean build of that commit
 into a pre-release (it refuses if `src`, `apf` or the packager changed since that build).
 
-Results of the first run (to be filled in from the workflow artifacts):
+Results (GitHub Actions, Quartus 23.1, `analogizer` branch with `ANALOGIZER_LITE` and `SPACEFISH_NO_DEBUG`):
 
-| | Official v1.2.1 (baseline run) | With Analogizer (lite) |
+| | Official v1.2.1 (baseline run) | With Analogizer (lite, no debug overlay) |
 |---|---|---|
-| ALMs (of 18,480) | 18,146 (98 %) | 18,452 after synthesis, **does not fit** |
-| LABs (of 1,848) | fits | **1,872 required** (first lite build: 1,859) |
+| ALMs (of 18,480) | 18,146 (98 %) | 18,078 (98 %) |
 | M10K blocks (of 308) | 308 | 308 (the lite layer uses none) |
-| Worst setup slack | −0.635 ns | not reached (no fit) |
+| Registers | — | 19,175 |
+| Worst setup slack | −0.635 ns | **+0.081 ns**, no negative slack in any corner or check |
 
-**Timing of the official build** (measured with the `baseline` run of the workflow, Quartus 23.1): worst setup slack
-**−0.635 ns** (slow 0 °C corner) and −0.126 ns (slow 85 °C), both on the PLL output counter 1 clock domain; hold,
-recovery and removal are met. So the core as released is already slightly negative, and the CI timing gate defaults to
-`report` (a negative slack does not stop the package; `timing_gate=enforce` does). What matters for this port is that
-the lite build is not worse than the baseline.
+The official core itself reports a negative setup slack in this Quartus (−0.635 ns at the slow 0 °C corner and
+−0.126 ns at 85 °C, on the PLL output counter 1 clock domain; measured by the `baseline` variant of the workflow).
+This build has none. That is not an Analogizer effect: removing the debug logic shortens paths and frees logic, and the
+fitter result of a design this full varies between builds. The CI timing gate defaults to `report`; `timing_gate=enforce`
+refuses the package when any slack is negative.
 
-### Where to find room
+### Debug overlay removed
 
-Synthesis of the lite layer (`analogizer-synth.yml`, usage by entity): about 315 ALUTs and 348 registers in total.
-The biggest parts: the serial-latch pad reader `serlatch_game_controller` (128 ALUTs, 54 registers), the two
-`sync_fix` blocks (35 + 35 ALUTs, 35 + 35 registers), the fractional strobe divider (32 + 32), and the clock-domain
-synchronizers (about 100 registers). A hand-written reader for DB15, NES and SNES, a simpler strobe divider and no
-`sync_fix` (SpaceFish's syncs are already clean) could take this to roughly half, but the baseline core leaves about
-zero LABs of margin, and Quartus' packing varies by a dozen LABs from one build to the next, so trimming the layer
-alone is not a safe plan. Candidates inside the core, from the same report (not touched in this branch):
+The first lite build needed 1,859 LABs and the device has 1,848; after trimming the layer it needed 1,872, because the
+core is at 98 % and Quartus' packing moves by a dozen LABs between builds. What made room was the core's own debug
+logic. With `SPACEFISH_NO_DEBUG=1` (in the QSF):
 
-- `rayforce_video` takes 315 ALUTs; most of it is the hex-font debug overlay and its counters, switched by the
-  `dbg_overlay` core setting, which is a development aid.
-- The `dbg_*` counters and registers that feed that overlay in `f3_pocket_top.sv`.
-- `PHYSICAL_SYNTHESIS_REGISTER_DUPLICATION ON` in the QSF duplicates registers for timing; the core is already
-  negative in timing, so it may not be paying for itself.
+- `rayforce_video.sv` keeps the raster timing (sync, blanking, `ce_pix`, the vblank interrupt) and loses the
+  diagnostic page: hex readouts, palette dump and life column, with the hex font (315 → 32 ALUTs);
+- the core setting **debug overlay** is ignored (`f3_pocket_top.sv`);
+- the `dbg_*` counters that fed that page have no consumer and are removed by synthesis (about 600 registers in
+  total, 19,439 → 18,844 in the synthesis report).
 
-None of these is changed without the author's say-so: they alter the released core.
+The game picture, audio and controls are not touched. To get the overlay back, delete the `SPACEFISH_NO_DEBUG` line
+from the QSF (and the layer will probably stop fitting).
+
+Synthesis of the lite layer (`analogizer-synth.yml`, usage by entity): about 315 ALUTs and 348 registers in total. The
+biggest parts: the serial-latch pad reader `serlatch_game_controller` (128 ALUTs, 54 registers), the two `sync_fix`
+blocks (35 + 35 ALUTs, 35 + 35 registers), the fractional strobe divider (32 + 32) and the clock-domain synchronizers
+(about 100 registers). There is more to win there if the layer has to grow back: a hand-written DB15/NES/SNES reader, a
+simpler strobe divider and no `sync_fix` would take it to roughly half. Room for Y/C, YPbPr and the scandoubler is a
+different size of problem: the HQ2x line buffers alone need RAM that is not free (all 308 M10K are in use).
 
 ## Verification
 
