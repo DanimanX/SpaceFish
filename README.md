@@ -24,6 +24,7 @@ An openFPGA port of the **Taito F3 Arcade System** for the **Analogue Pocket**, 
 - **Configurable Turbo / Auto-Fire:** Frame-synchronized auto-fire (`Off`, `10 Hz`, `15 Hz`, `30 Hz`) with independent per-button enable for Buttons 1–4 in Core Settings.
 - **Persistent 93C46 EEPROM NVRAM:** Automatic load and save of per-game `.sav` EEPROM data (`/Saves/taitof3/danimanx.SpaceFish/<game>.sav`) for cabinet settings, high scores, and clean subsequent boots on titles like *Bubble Memories*.
 - **Full Dock & Custom Controls Support:** Configured for handheld and dock play with APF-compliant remappable action buttons and Start+Select chords.
+- **Analogizer (branch `analogizer`):** analog video (RGBS, RGsB, YPbPr, Y/C, 31 kHz scandoubler) and SNAC controllers on player 1 through the [Analogizer](https://github.com/RndMnkIII/Analogizer/wiki) adapter. Built by GitHub Actions; see [`Analogizer.md`](Analogizer.md). Not tested on hardware.
 
 ---
 
@@ -192,6 +193,7 @@ See [`PORTING.md`](PORTING.md) for full architectural documentation, including:
 
 Contributions, test reports, and hardware verification are welcome!
 
+- **Analogizer:** [`Analogizer.md`](Analogizer.md) covers the analog video and SNAC support, the CI workflows (`.github/workflows/analogizer-*.yml`) and the M10K/MLAB trade-off.
 - **Porting & Architectural Reference:** Review [`PORTING.md`](PORTING.md) for details on memory bus arbiter channels, PSRAM framebuffer integration, and PLL clock synthesis.
 - **ROM Generation & Packaging:** Use `tools/build_rom.py` and `tools/package_pocket.py` to produce properly tagged `.rom` files and openFPGA release bundles.
 - **Game Compatibility & Edge Cases:** Refer to test cases documented in [`PORTING.md`](PORTING.md) (such as *Gekirindan*, *Ray Force*, and *Darius Gaiden*) to verify video visarea, extend mode flags, and sound CPU synchronization.
@@ -206,4 +208,5 @@ Contributions, test reports, and hardware verification are welcome!
 - TG68K.C 68020/68000 CPU core by **Tobias Gubener**.
 - ES5505 Ensoniq sound core by **spacestate1**.
 - openFPGA APF framework and tools by **Analogue**.
+- Analogizer layer and the shared Analogizer RTL by **RndMnkIII** ([Analogizer](https://github.com/RndMnkIII/Analogizer)), added in the `analogizer` branch; the SpaceFish game logic is DanimanX's.
 - Licensed under the **GNU General Public License v3.0 (GPL-3.0)**.
