@@ -450,18 +450,6 @@ module openFPGA_Pocket_Analogizer_SNAC #(parameter MASTER_CLK_FREQ=50_000_000, p
     wire PSX_SNAC_OUT2 ;
     wire pad_sck, pad_cmd, pad_att1, pad_att2;          // PSX pad reader
     wire gun_sck, gun_cmd, gun_att1, gun_att2;          // GunCon
-`ifdef ANALOGIZER_LITE
-    // Lite build: no PlayStation pad reader and no GunCon
-    assign psx_key1 = 16'h0;  assign psx_key2 = 16'h0;
-    assign psx_joy1 = 32'h80808080;  assign psx_joy2 = 32'h80808080;
-    assign pad_sck = 1'b0;  assign pad_cmd = 1'b1;  assign pad_att1 = 1'b1;  assign pad_att2 = 1'b1;
-    assign gun_sck = 1'b0;  assign gun_cmd = 1'b1;  assign gun_att1 = 1'b1;  assign gun_att2 = 1'b1;
-    assign o_gun_seen = 1'b0;  assign DBG_TX = 4'h0;
-    assign o_gun_done_tgl = 1'b0;  assign o_gun_ok = 1'b0;
-    assign o_gun_btn = 16'h0;  assign o_gun_x = 16'h0;  assign o_gun_y = 16'h0;
-    assign o_gun_upd1 = 1'b0;  assign o_gun_upd2 = 1'b0;  assign o_gun_ok2 = 1'b0;
-    assign o_gun_btn2 = 16'h0;  assign o_gun_x2 = 16'h0;  assign o_gun_y2 = 16'h0;
-`else
     analogizer_psx #(.MASTER_CLK_FREQ(MASTER_CLK_FREQ)) psx (
         .i_clk(i_clk),
         .i_rst(reset_on_change),
@@ -485,6 +473,14 @@ module openFPGA_Pocket_Analogizer_SNAC #(parameter MASTER_CLK_FREQ=50_000_000, p
     );
     //assign PSX_SNAC_OUT2 = 1'b1;
 
+`ifdef ANALOGIZER_LITE
+    // Lite build: PlayStation pad reader on (players 1 and 2), no GunCon
+    assign gun_sck = 1'b0;  assign gun_cmd = 1'b1;  assign gun_att1 = 1'b1;  assign gun_att2 = 1'b1;
+    assign o_gun_done_tgl = 1'b0;  assign o_gun_ok = 1'b0;
+    assign o_gun_btn = 16'h0;  assign o_gun_x = 16'h0;  assign o_gun_y = 16'h0;
+    assign o_gun_upd1 = 1'b0;  assign o_gun_upd2 = 1'b0;  assign o_gun_ok2 = 1'b0;
+    assign o_gun_btn2 = 16'h0;  assign o_gun_x2 = 16'h0;  assign o_gun_y2 = 16'h0;
+`else
     //GunCons on ports 1 and 2: same pins as the PSX pad (conf. B), one poll per frame
     guncon_sio #(.CLK_HZ(MASTER_CLK_FREQ)) gun (
         .clk(i_clk), .ena(i_gun_ena & psx_ena), .poll_tgl(i_gun_poll_tgl),

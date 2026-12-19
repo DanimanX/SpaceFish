@@ -360,6 +360,7 @@ f3_pocket_top if3 (
     .bridge_wr_data             ( bridge_wr_data ),
 
     .pad_key                    ( cont1_key_mix ),
+    .pad_key2                   ( cont2_key_mix[15:0] ),
     .apf_dataslot_complete      ( dataslot_allcomplete ),
 
     .video_rgb          ( pocket_rgb ),

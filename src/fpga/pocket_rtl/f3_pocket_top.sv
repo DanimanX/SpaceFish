@@ -23,6 +23,7 @@ module f3_pocket_top (
 
 	// APF pad
 	input  wire [31:0] pad_key,
+	input  wire [15:0] pad_key2,
 	input  wire        apf_dataslot_complete,
 
 	// Video out to APF scaler
@@ -162,6 +163,7 @@ module f3_pocket_top (
 		.bridge_wr      ( bridge_wr ),
 		.bridge_wr_data ( bridge_wr_data ),
 		.pad_key        ( pad_key ),
+		.pad_key2       ( pad_key2 ),
 		.apf_dataslot_complete ( apf_dataslot_complete ),
 
 		.clk_sys        ( clk_sys ),
