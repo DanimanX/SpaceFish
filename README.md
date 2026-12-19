@@ -108,6 +108,26 @@ An openFPGA port of the **Taito F3 Arcade System** for the **Analogue Pocket**, 
 
 ---
 
+## Analogizer Support (branch `analogizer`)
+
+This branch adds support for the [Analogizer](https://github.com/RndMnkIII/Analogizer/wiki) adapter on the Analogue Pocket's cartridge port. The first version is deliberately small, because the core already fills the FPGA:
+
+| | Supported | Not in this build |
+|---|---|---|
+| Analog video | **RGBS** and RGsB, native 15 kHz (320x224 / 232, 58.94 Hz) | YPbPr, Y/C, 31 kHz scandoubler (scanlines, HQ2x) |
+| SNAC controllers | **DB15, NES, SNES** (and SNES with A,B and X,Y swapped), player 1 | PC Engine, PlayStation, N64, GunCon, player 2 |
+
+- **Remove the game cartridge** from the Pocket before using it. Settings come from `Assets/analogizer/common/analogizer.bin`, written with the Analogizer Configurator (video type and SNAC controller type); without the file you get RGBS and the Pocket controls.
+- The package keeps the core ID `danimanx.SpaceFish`, so it replaces the official one.
+- A SNAC pad is mapped like the Pocket controls (table below): SNES `Y/B/A/X/L/R` = Buttons 1 to 6, `Select` = coin, `Start` = start. A NES pad has buttons 2 and 3 only.
+- Vertical (TATE) games are rotated by the Pocket scaler only; on a CRT they are not.
+- To fit in the device this build **removes the core's debug overlay** (the hex diagnostic page); the `debug overlay` setting does nothing.
+- Built by GitHub Actions (`.github/workflows/analogizer-*.yml`): fits in the FPGA and meets timing. **Not tested on hardware yet.**
+
+The file format of `analogizer.bin`, the full button mapping per controller type, the build and the resource figures are in [`Analogizer.md`](Analogizer.md).
+
+---
+
 ## Default Controls
 
 | Pocket Button | Arcade Function |

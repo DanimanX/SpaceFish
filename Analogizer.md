@@ -27,6 +27,39 @@ hardware.** It fits only because this branch also **removes the debug overlay of
 - The core keeps the ID `danimanx.SpaceFish`, so this package **replaces** the official one in `Cores/`. Keep the
   official release elsewhere if you want to go back.
 
+## Configuration file: analogizer.bin
+
+The core declares data slot **10, "Analogizer config"** (`data.json`: file `analogizer.bin`, optional, address
+`0xF7000000`). The Pocket loads `Assets/analogizer/common/analogizer.bin` into that window when the core starts, and the
+layer keeps the first 32-bit word of it. The word is little-endian (`bridge_endian_little = 1`): the first byte of the
+file is bits 7..0. This build reads it in `openFPGA_Pocket_Analogizer.v` and acts on these fields:
+
+| Bits | Field | Values | What this build does |
+|---|---|---|---|
+| 4..0 | SNAC controller type | 0 none · **1 DB15** · **2 NES** · **3 SNES** · **9 DB15 fast** · **0xB SNES with A,B ↔ X,Y swapped** · 0xC / 0xD / 0xE NES / SNES / DB15 (PS/2 variants) | The types in bold are read. 0xC to 0xE read the pad as NES, SNES and DB15. 4 to 6 (PC Engine), 0x10 to 0x13 (PlayStation), 0x15 (N64) and the others are **not in this build**: the player assigned to SNAC gets an empty pad |
+| 5 | Analogizer enable | | Ignored: the layer is always on while the core runs |
+| 9..6 | Controller assignment | 0 SNAC P1 → P1 · 1 SNAC P1 → P2 · 2 SNAC P1/P2 → P1/P2 · 3 SNAC P1/P2 → P2/P1 | The game only has player 1: **0, 2 and 3 all feed player 1 from SNAC P1**; 1 feeds player 2, which the game does not read |
+| 13..10 | Video type | 0 RGBS · 1 RGsB · 2 YPbPr · 3 Y/C NTSC · 4 Y/C PAL · 5 to 9 scandoubler (none, scanlines 25 / 50 / 75 %, HQ2x) | **0 RGBS, 1 RGsB**. Every other value gives RGBS at 15 kHz (those stages are not in this build) |
+| 14 | Blank Pocket screen | | Ignored (removed to save logic) |
+| 15 | OSD | | Ignored |
+| 31..16 | Unused here | | Ignored |
+
+Only the first word is kept; the rest of the file, if any, is ignored (this build does not store it or read it back).
+
+Examples (bytes in file order):
+
+| Wanted | Word | File bytes |
+|---|---|---|
+| RGBS, SNES pad on player 1 | `0x00000003` | `03 00 00 00` |
+| RGBS, NES pad on player 1 | `0x00000002` | `02 00 00 00` |
+| RGBS, DB15 pad on player 1 | `0x00000001` | `01 00 00 00` |
+| RGsB, SNES pad on player 1 | `0x00000403` | `03 04 00 00` |
+| RGBS only, Pocket controls | `0x00000000` | `00 00 00 00` |
+
+The Analogizer Configurator writes this file; one made by hand works too, for instance
+`python3 -c "open('analogizer.bin','wb').write((0x403).to_bytes(4,'little'))"`. Without the file, or with all zeros, the
+output is RGBS and the controls are the Pocket's.
+
 ## Video
 
 The core's native raster is 320 × 224 (232 for some games) on a 432 × 262 total, with the pixel clock at
@@ -46,25 +79,40 @@ clk_sys / 8 (53.367 MHz / 8): **15.44 kHz horizontal, 58.94 Hz vertical**.
 
 ## SNAC controllers
 
-**DB15, NES and SNES** (the serial-latch controllers). PC Engine, PlayStation, N64 and the GunCon are not in this
-build. **Choosing one of them in the configuration leaves the assigned player with no input at all** (the SNAC type is
-not "none", so the Pocket's own controls are replaced by an empty pad); set the controller type to DB15, NES or SNES, or
-to none. The game only uses **player 1**, so assign SNAC P1 to Pocket P1 in the Analogizer configuration. A SNAC
-pad assigned to a player replaces the Pocket controls for that player. Player 2 is not wired in this port.
+**DB15, NES and SNES** (the serial-latch controllers), read by `serlatch_gc.v` (200 kHz serial clock; type 9 is the fast DB15 variant).
+PC Engine, PlayStation, N64 and the GunCon are not in this build; choosing one of them leaves the assigned player
+with an empty pad, because a SNAC type other than "none" replaces the Pocket controls of the players it is assigned
+to. Set the type to DB15, NES, SNES, or to none (0). The game only uses **player 1**: assign SNAC P1 to Pocket P1
+(assignment 0). Player 2 is not wired in this port.
 
-The SNAC pad reaches the core in the Pocket's key layout, so the buttons follow the table in the
-[README](README.md#default-controls):
+### How the controls are mapped
 
-| Pocket key | Function in this core |
-|---|---|
-| D-pad | 8-way joystick |
-| Y, B, A, X | Buttons 1, 2, 3, 4 |
-| L1, R1 | Buttons 5, 6 |
-| Select | Insert coin |
-| Start | 1P start |
-| L2 | Service / test switch |
+Two steps. The SNAC reader turns the pad into the Pocket's own key layout (the same bits a Pocket or Dock controller
+sends), and the core then maps those keys to the arcade controls exactly as it does for the Pocket (`pk_io.sv`). So a SNAC
+pad behaves like the Pocket, including **turbo / auto-fire** (Core Settings) on buttons 1 to 4.
 
-The Taito F3 library has no light-gun games, so the GunCon is not needed here.
+| Arcade control | Pocket key | DB15 | NES | SNES | SNES swapped (0xB) |
+|---|---|---|---|---|---|
+| Joystick | D-pad | stick | D-pad | D-pad | D-pad |
+| Button 1 | Y | D | not available | Y | B |
+| Button 2 | B | B | B | B | Y |
+| Button 3 | A | A | A | A | X |
+| Button 4 | X | C | not available | X | A |
+| Button 5 | L1 | E | not available | L | L |
+| Button 6 | R1 | F | not available | R | R |
+| Insert coin | Select | Select | Select | Select | Select |
+| 1P start | Start | Start | Start | Start | Start |
+| Pause | Start + Select | both | both | both | both |
+| Service / test switch | L2 | not available | not available | not available | not available |
+
+- A NES pad only reaches buttons 2 and 3, coin and start. Games that need button 1 or 4 want a SNES or DB15 pad.
+- None of the three types has a service button (L2). While a SNAC type is selected the pad **replaces** the Pocket
+  controls of player 1, so the Pocket's own L2 does not work either; set the type to none (0) to reach the service
+  switch, or open the service menu from the game.
+- DB15 is read as the 24-bit shift of the Analogizer DB15 adapter, in this order: D, C, B, A, right, left, down, up for
+  player 1, the same four directions for player 2, then F, E, select, start (see `rtl/serlatch_gc.v`).
+- Type 0xB is a SNES pad with the A,B pair and the X,Y pair exchanged.
+- Types 0xC to 0xE (the PS/2 variants) read the pad as NES, SNES and DB15; they have not been looked at beyond that.
 
 ## Install
 
