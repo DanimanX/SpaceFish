@@ -4,6 +4,10 @@
 name: Analogizer synthesis report
 
 on:
+  # runs once when this file changes (and so becomes dispatchable from the branch), with the lite variant
+  push:
+    branches: [analogizer]
+    paths: ['.github/workflows/analogizer-synth.yml']
   workflow_dispatch:
     inputs:
       variant:
