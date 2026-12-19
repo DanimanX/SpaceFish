@@ -762,6 +762,9 @@ set_global_assignment -name QIP_FILE analogizer/analogizer.qip
 # scandoubler, HQ2x, Y/C, YPbPr and the PlayStation, N64, PC Engine and GunCon readers.
 # Remove the next line (and see ANALOGIZER_LINEBUF_MLAB below) to build the full layer.
 set_global_assignment -name VERILOG_MACRO "ANALOGIZER_LITE=1"
+# No debug page: removes the hex-font diagnostic overlay of rayforce_video and, by synthesis, the dbg_*
+# counters that fed it (rayforce_video.sv, f3_pocket_top.sv). The raster timing stays.
+set_global_assignment -name VERILOG_MACRO "SPACEFISH_NO_DEBUG=1"
 # Full layer only: the scandoubler / HQ2x line buffers are built in MLAB (analogizer/rtl/hq2x.sv).
 set_global_assignment -name VERILOG_MACRO "ANALOGIZER_LINEBUF_MLAB=1"
 set_global_assignment -name NUM_PARALLEL_PROCESSORS ALL

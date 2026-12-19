@@ -151,6 +151,16 @@ module rayforce_video
     wire [8:0] x = hcnt - H_START[8:0];   // 0..319 when visible
     wire [8:0] y = vcnt - v_start;        // 0 at the top visible line
 
+`ifdef SPACEFISH_NO_DEBUG
+    // SpaceFish Analogizer branch (2026-12-19): the diagnostic page (hex readouts, palette dump,
+    // life column) is removed to free logic in a device that is full. Only the raster timing
+    // above remains; r/g/b are black and the palette read port is idle. The debug counters that
+    // fed the page lose their last consumer and are removed by synthesis.
+    assign v_pal_addr = '0;
+    assign r = 8'h00;
+    assign g = 8'h00;
+    assign b = 8'h00;
+`else
     // ---- 8x8 hex font, 16 glyphs ----------------------------------------
     function automatic logic [7:0] glyph(input logic [3:0] n, input logic [2:0] row);
         case ({n, row})
@@ -313,5 +323,6 @@ module rayforce_video
         g = (hblank | vblank) ? 8'h00 : bg;
         b = (hblank | vblank) ? 8'h00 : bb;
     end
+`endif
 
 endmodule

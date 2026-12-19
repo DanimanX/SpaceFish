@@ -127,7 +127,12 @@ module f3_pocket_top (
 	wire [31:0]  joystick_1;
 	wire         core_reset_btn;
 	wire         service_mode;
+`ifdef SPACEFISH_NO_DEBUG
+	// Analogizer branch: no debug overlay (see rayforce_video.sv); the setting is ignored
+	wire         dbg_overlay = 1'b0;
+`else
 	wire         dbg_overlay;
+`endif
 	wire [1:0]   audio_boost;
 	wire [1:0]   screen_orient;
 
@@ -168,7 +173,11 @@ module f3_pocket_top (
 		.joystick_1     ( joystick_1 ),
 		.core_reset_btn ( core_reset_btn ),
 		.service_mode   ( service_mode ),
+`ifdef SPACEFISH_NO_DEBUG
+		.dbg_overlay    ( ),
+`else
 		.dbg_overlay    ( dbg_overlay ),
+`endif
 		.audio_boost    ( audio_boost ),
 		.screen_orient  ( screen_orient ),
 
