@@ -4,7 +4,7 @@ Assemble a release package for Analogue Pocket SD card deployment.
 Generates bitstream.rbf_r (bit-reversed per APF requirement) and structures:
   Release/
     sd_card/
-      Cores/danimanx.SpaceFish/
+      Cores/danimanx.SpaceFish_Analogizer/
         bitstream.rbf_r
         core.json
         data.json
@@ -22,7 +22,7 @@ Generates bitstream.rbf_r (bit-reversed per APF requirement) and structures:
       Assets/taitof3/
         common/
           README.txt
-        danimanx.SpaceFish/
+        danimanx.SpaceFish_Analogizer/
           Darius Gaiden - Silver Hawk.json
           ...
 
@@ -67,7 +67,11 @@ def main():
         shutil.copytree(src_item, dst_item)
 
     # 2. Convert RBF to bit-reversed RBF_R if RBF exists
-    core_dir = os.path.join(sd_path, "Cores", "danimanx.SpaceFish")
+    # the one core folder of apf/Cores (its name is the core ID: author.shortname)
+    core_ids = sorted(os.listdir(os.path.join(sd_path, "Cores")))
+    if len(core_ids) != 1:
+        sys.exit(f"Error: expected one core folder in apf/Cores, found {core_ids}")
+    core_dir = os.path.join(sd_path, "Cores", core_ids[0])
     rbf_r_path = os.path.join(core_dir, "bitstream.rbf_r")
     if os.path.isfile(rbf_path):
         print(f"Converting {rbf_path} -> {rbf_r_path} (bit reversal)...")
@@ -100,7 +104,7 @@ def main():
         )
 
     # 4. Create ZIP archive
-    zip_filename = f"SpaceFish_Pocket_{args.version}.zip"
+    zip_filename = f"SpaceFish_Analogizer_Pocket_{args.version}.zip"
     zip_path = os.path.join(out_path, zip_filename)
     print(f"Creating ZIP archive {zip_path}...")
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zipf:

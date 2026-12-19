@@ -25,8 +25,12 @@ hardware.** It fits only because this branch also **removes the debug overlay of
   Analogizer (`cartridge_adapter: 0`), even when `analogizer.bin` is absent.
 - Settings are read from `Assets/analogizer/common/analogizer.bin` (created with the Analogizer Configurator).
   Without the file the defaults apply: RGBS output and no SNAC controller.
-- The core keeps the ID `danimanx.SpaceFish`, so this package **replaces** the official one in `Cores/`. Keep the
-  official release elsewhere if you want to go back.
+- This is a **separate core**, ID `danimanx.SpaceFish_Analogizer` (folders `Cores/danimanx.SpaceFish_Analogizer/` and
+  `Assets/taitof3/danimanx.SpaceFish_Analogizer/`), so it installs **next to** the official SpaceFish and does not
+  replace it. Both appear under the Taito F3 platform. The ROMs in `Assets/taitof3/common/` are shared. The **EEPROM
+  saves are not**: the Pocket keeps them per core, in `Saves/taitof3/<core ID>/`. To keep your high scores and cabinet
+  settings, copy the `.sav` files from `Saves/taitof3/danimanx.SpaceFish/` to
+  `Saves/taitof3/danimanx.SpaceFish_Analogizer/`.
 
 ## Configuration file: analogizer.bin
 
@@ -155,10 +159,10 @@ Copy the packaged `Cores`, `Assets` and `Platforms` folders as described in the 
 | `src/fpga/core/core_top.v` | Cartridge port driven by the layer instead of tied off; SNAC pads merged into players 1 and 2 (`cont1_key`, `cont2_key`); `analogizer.bin` written at `0xF7xxxxxx` (read-back and Pocket blanking only in the full layer) |
 | `src/fpga/pocket_spacefish.qsf` | Adds `analogizer/analogizer.qip`, `ANALOGIZER_LITE=1`, `SPACEFISH_NO_DEBUG=1` and `ANALOGIZER_LINEBUF_MLAB=1` |
 | `upstream/Arcade-taitoF3_MiSTer/rtl/rayforce_video.sv` | Macro `SPACEFISH_NO_DEBUG`: diagnostic page removed, raster timing kept |
-| `apf/Cores/danimanx.SpaceFish/core.json` | Platform id `analogizer`, `cartridge_adapter` 0 |
-| `apf/Cores/danimanx.SpaceFish/data.json` | Data slot 10, `analogizer.bin` at `0xF7000000` |
+| `apf/Cores/danimanx.SpaceFish_Analogizer/core.json` | Core renamed from `danimanx.SpaceFish` (new ID, new shortname), platform id `analogizer`, `cartridge_adapter` 0. The per-game files move with it, to `apf/Assets/taitof3/danimanx.SpaceFish_Analogizer/` |
+| `apf/Cores/danimanx.SpaceFish_Analogizer/data.json` | Data slot 10, `analogizer.bin` at `0xF7000000` |
 | `.github/workflows/analogizer-*.yml`, `tools/analogizer_ci/` (new) | CI, see [Build](#build) |
-| `tools/package_pocket.py` | `--require-rbf`, so CI never packages an empty bitstream |
+| `tools/package_pocket.py` | `--require-rbf`, so CI never packages an empty bitstream; the core folder is taken from `apf/Cores` and the zip is named `SpaceFish_Analogizer_Pocket_<version>.zip` |
 
 The committed `Release/` tree (the official v1.2.1 package) is not modified.
 

@@ -51,9 +51,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          zip="dist/SpaceFish_Pocket_$GITHUB_REF_NAME.zip"
+          zip="dist/SpaceFish_Analogizer_Pocket_$GITHUB_REF_NAME.zip"
           test -f "$zip"
-          title="SpaceFish with Analogizer ($GITHUB_REF_NAME)"
+          title="SpaceFish Analogizer ($GITHUB_REF_NAME)"
           notes=tools/analogizer_ci/release_notes.md
           # a release made on the web creates the tag that starts this job: fill that one in
           if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then

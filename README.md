@@ -119,7 +119,7 @@ This branch adds support for the [Analogizer](https://github.com/RndMnkIII/Analo
 
 - **Remove the game cartridge** from the Pocket before using it. Settings come from `Assets/analogizer/common/analogizer.bin`, written with the Analogizer Configurator (video type, SNAC controller type and controller assignment); without the file you get RGBS and the Pocket controls.
 - **Two players:** set the controller assignment to "SNAC P1/P2 -> P1/P2" and plug a pad in each SNAC port. With one SNAC pad, a pad on the Dock is still player 2. Player 2 has no turbo and no pause.
-- The package keeps the core ID `danimanx.SpaceFish`, so it replaces the official one.
+- It is a **separate core**, ID `danimanx.SpaceFish_Analogizer`, so it installs next to the official SpaceFish and does not replace it. The ROMs in `Assets/taitof3/common/` are shared; the EEPROM saves are not (copy `/Saves/taitof3/danimanx.SpaceFish/*.sav` to `/Saves/taitof3/danimanx.SpaceFish_Analogizer/` to keep your high scores and settings).
 - A SNAC pad is mapped like the Pocket controls (table below): SNES `Y/B/A/X/L/R` and PlayStation `Square/Cross/Circle/Triangle/L1/R1` = Buttons 1 to 6, `Select` = coin, `Start` = start. A NES pad has buttons 2 and 3 only. Only the PlayStation pad can reach the service switch (L2).
 - Vertical (TATE) games are rotated by the Pocket scaler only; on a CRT they are not.
 - To fit in the device this build **removes the core's debug overlay** (the hex diagnostic page); the `debug overlay` setting does nothing.

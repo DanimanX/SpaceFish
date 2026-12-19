@@ -12,7 +12,7 @@ Full guide: [Analogizer.md](https://github.com/RndMnkIII/SpaceFish/blob/analogiz
 
 ## Install
 
-Unzip onto the root of the SD card. It uses the same core ID as the official package, so it replaces it. ROMs are not
+Unzip onto the root of the SD card. It is a separate core (`danimanx.SpaceFish_Analogizer`), so it sits next to the official SpaceFish and does not replace it. ROMs are shared (`Assets/taitof3/common/`); EEPROM saves are not: copy `Saves/taitof3/danimanx.SpaceFish/*.sav` to `Saves/taitof3/danimanx.SpaceFish_Analogizer/` to keep them. ROMs are not
 included: build them as the README describes. **Remove any game cartridge from the Pocket before using this build.**
 Settings are read from `Assets/analogizer/common/analogizer.bin`.
 
