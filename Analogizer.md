@@ -40,7 +40,7 @@ clk_sys / 8 (53.367 MHz / 8): **15.44 kHz horizontal, 58.94 Hz vertical**.
   Cobra II and Space Invaders '95 are rotated by the Pocket scaler only; on a CRT they appear sideways unless the
   monitor is turned.
 - The Core Settings scanline and aspect options act on the Pocket/Dock image only.
-- The Pocket screen can be blanked from the Analogizer configuration.
+- The Pocket screen cannot be blanked in this build (the option is removed to save logic).
 - The analog output is released while the core is loading ROM files, so a CRT loses sync until the game starts.
 
 ## SNAC controllers
@@ -77,8 +77,8 @@ Copy the packaged `Cores`, `Assets` and `Platforms` folders as described in the 
 | `src/fpga/analogizer/` (new) | Analogizer layer: wrapper (`analogizer_layer.sv`), openFPGA_Pocket_Analogizer v1.4 RTL, SNAC readers, scandoubler, `.qip`, `.sdc` and Verilator benches (`sim/`). Copied from the Sega X Board `analogizer` branch (commit 1744606) |
 | `src/fpga/analogizer/rtl/openFPGA_Pocket_Analogizer.v`, `..._SNAC.sv` | Macro `ANALOGIZER_LITE` removes the scandoubler, Y/C, YPbPr, PlayStation, N64, PC Engine and GunCon blocks (see below) |
 | `src/fpga/analogizer/rtl/hq2x.sv` | Full layer only: the `hq2x_buf` RAMs can be forced into MLAB with `ANALOGIZER_LINEBUF_MLAB` |
-| `src/fpga/pocket_rtl/f3_pocket_top.sv` | New `ana_*` outputs: a registered tap of the native raster (RGB, syncs, blanking, pixel enable on `clk_sys`) |
-| `src/fpga/core/core_top.v` | Cartridge port driven by the layer instead of tied off; SNAC pads merged into player 1; settings read-back at `0xF7xxxxxx`; Pocket screen blanking |
+| `src/fpga/pocket_rtl/f3_pocket_top.sv` | New `ana_*` outputs: a tap of the native raster, without registers (RGB, syncs, blanking, pixel enable on `clk_sys`) |
+| `src/fpga/core/core_top.v` | Cartridge port driven by the layer instead of tied off; SNAC pads merged into player 1; `analogizer.bin` written at `0xF7xxxxxx` (read-back and Pocket blanking only in the full layer) |
 | `src/fpga/pocket_spacefish.qsf` | Adds `analogizer/analogizer.qip`, `ANALOGIZER_LITE=1` and `ANALOGIZER_LINEBUF_MLAB=1` |
 | `apf/Cores/danimanx.SpaceFish/core.json` | Platform id `analogizer`, `cartridge_adapter` 0 |
 | `apf/Cores/danimanx.SpaceFish/data.json` | Data slot 10, `analogizer.bin` at `0xF7000000` |
@@ -93,12 +93,21 @@ SpaceFish already uses all 308 M10K blocks of the Cyclone V (README) and about 6
 is tight on LABs. The scandoubler and HQ2x filter need line buffers (`hq2x_out` is 640 × 96 bits plus two 320 × 24 bit
 buffers), and the Y/C and YPbPr encoders, the PlayStation, N64 and PC Engine readers and the GunCon add logic on top.
 
-So the build in this branch is the **lite** one: the QSF defines `ANALOGIZER_LITE`, which
+Measured in GitHub Actions (Quartus 23.1, same settings as the QSF): the official core alone takes **18,146 of 18,480
+ALMs (98 %) and 308 of 308 M10K**. The first lite build added about 190 ALMs and failed in the fitter: *1859 LABs
+required, the device has 1848*. So the lite layer is cut to the bone, and every cut below is there to win LABs.
+
+The build in this branch is the **lite** one: the QSF defines `ANALOGIZER_LITE`, which
 
 - removes the scandoubler, scanlines, HQ2x, Y/C and YPbPr stages in `openFPGA_Pocket_Analogizer.v`; the video type is
   forced to RGBS (or RGsB when chosen), at the game's native 15 kHz;
 - removes the PlayStation, N64, PC Engine (2/6 button and multitap) readers and the GunCon in
-  `openFPGA_Pocket_Analogizer_SNAC.sv`; the serial-latch reader (DB15, NES, SNES) stays.
+  `openFPGA_Pocket_Analogizer_SNAC.sv`; the serial-latch reader (DB15, NES, SNES) stays;
+- drops the stick merge and SNAC player 2 in `analogizer_layer.sv` (the assignment "SNAC P1/P2 → P2/P1" feeds P1 from
+  SNAC P1);
+- makes `analogizer.bin` write-only (no read-back, words 1 to 15 not kept) in `openFPGA_Pocket_Analogizer.v`;
+- removes the **Blank Pocket screen** option in `core_top.v` (the Pocket screen always shows the game);
+- and, in every build, the video tap in `f3_pocket_top.sv` has no registers of its own.
 
 The full layer is still in the tree. To try it, run the workflow by hand with `variant = full` (it deletes the
 `ANALOGIZER_LITE` line from the QSF before compiling); then `linebuf = mlab` builds the HQ2x line buffers in MLAB
@@ -135,14 +144,17 @@ into a pre-release (it refuses if `src`, `apf` or the packager changed since tha
 
 Results of the first run (to be filled in from the workflow artifacts):
 
-| | Official v1.2.1 | With Analogizer (lite) |
+| | Official v1.2.1 (baseline run) | With Analogizer (lite) |
 |---|---|---|
-| ALMs (of 18,480) | about 62 % (README) | pending |
+| ALMs (of 18,480) | 18,146 (98 %) | pending |
 | M10K blocks (of 308) | 308 | pending |
-| Worst setup slack | pending | pending |
+| Worst setup slack | −0.635 ns | pending |
 
-It is not known whether the official build meets timing at every corner: the TG68K multicycle paths are constrained by
-hand, so the timing gate may flag paths that are not caused by the Analogizer.
+**Timing of the official build** (measured with the `baseline` run of the workflow, Quartus 23.1): worst setup slack
+**−0.635 ns** (slow 0 °C corner) and −0.126 ns (slow 85 °C), both on the PLL output counter 1 clock domain; hold,
+recovery and removal are met. So the core as released is already slightly negative, and the CI timing gate defaults to
+`report` (a negative slack does not stop the package; `timing_gate=enforce` does). What matters for this port is that
+the lite build is not worse than the baseline.
 
 ## Verification
 
