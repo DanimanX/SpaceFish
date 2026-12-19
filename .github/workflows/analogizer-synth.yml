@@ -1,0 +1,66 @@
+# Synthesis only (quartus_map) of the SpaceFish core, printing the ALM / register / memory use by entity in the
+# log. A few minutes instead of the whole compile: used to see what the Analogizer layer costs.
+# Manual only. variant: lite (as in the QSF), full (no ANALOGIZER_LITE) or baseline (official master sources).
+name: Analogizer synthesis report
+
+on:
+  # runs once when this file changes (and so becomes dispatchable from the branch), with the lite variant
+  push:
+    branches: [analogizer]
+    paths: ['.github/workflows/analogizer-synth.yml']
+  workflow_dispatch:
+    inputs:
+      variant:
+        description: "lite, full or baseline (official master sources, no Analogizer)"
+        required: false
+        default: "lite"
+        type: choice
+        options: [lite, full, baseline]
+      quartus_image:
+        description: "Quartus container image"
+        required: false
+        default: "chriz2600/quartus-lite:23.1.1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: analogizer-synth-${{ github.ref }}-${{ github.event.inputs.variant }}
+  cancel-in-progress: true
+
+jobs:
+  synth:
+    name: Quartus synthesis
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      IMAGE: ${{ github.event.inputs.quartus_image || 'chriz2600/quartus-lite:23.1.1' }}
+      VARIANT: ${{ github.event.inputs.variant || 'lite' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Free disk space for the Quartus image
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL
+          docker image prune -af >/dev/null
+      - name: Pull Quartus image
+        run: docker pull -q "$IMAGE"
+      - name: Baseline, the official sources of master
+        if: env.VARIANT == 'baseline'
+        run: |
+          git fetch --depth=1 origin master
+          git checkout FETCH_HEAD -- src/fpga apf
+      - name: Full Analogizer layer
+        if: env.VARIANT == 'full'
+        run: sed -i '/VERILOG_MACRO "ANALOGIZER_LITE=1"/d' src/fpga/pocket_spacefish.qsf
+      - name: Synthesis
+        run: bash tools/analogizer_ci/quartus.sh "quartus_map pocket_spacefish"
+      - name: Usage by entity
+        if: always()
+        run: |
+          sudo chown -R "$USER" src/fpga
+          f=src/fpga/output_files/pocket_spacefish.map.rpt
+          [ -f "$f" ] || f=$(find src/fpga -name '*.map.rpt' | head -n 1)
+          echo "report: $f"
+          cat src/fpga/output_files/pocket_spacefish.map.summary || true
+          echo "================ Resource Utilization by Entity ================"
+          awk '/^; Analysis & Synthesis Resource Utilization by Entity/{p=1} p{print} /^; Analysis & Synthesis Resource Usage Summary/{if(p&&c++>0)exit}' "$f" | cut -c1-220 | head -400

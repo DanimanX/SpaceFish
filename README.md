@@ -24,6 +24,7 @@ An openFPGA port of the **Taito F3 Arcade System** for the **Analogue Pocket**, 
 - **Configurable Turbo / Auto-Fire:** Frame-synchronized auto-fire (`Off`, `10 Hz`, `15 Hz`, `30 Hz`) with independent per-button enable for Buttons 1–4 in Core Settings.
 - **Persistent 93C46 EEPROM NVRAM:** Automatic load and save of per-game `.sav` EEPROM data (`/Saves/taitof3/danimanx.SpaceFish/<game>.sav`) for cabinet settings, high scores, and clean subsequent boots on titles like *Bubble Memories*.
 - **Full Dock & Custom Controls Support:** Configured for handheld and dock play with APF-compliant remappable action buttons and Start+Select chords.
+- **Analogizer (branch `analogizer`):** analog video (RGBS at 15 kHz) and SNAC controllers (DB15, NES, SNES, PlayStation; one or two players) through the [Analogizer](https://github.com/RndMnkIII/Analogizer/wiki) adapter. See [`Analogizer.md`](Analogizer.md). It builds and meets timing in CI, at the price of removing the core's debug overlay; nothing is tested on hardware.
 
 ---
 
@@ -104,6 +105,27 @@ An openFPGA port of the **Taito F3 Arcade System** for the **Analogue Pocket**, 
    python3 tools/build_rom.py upstream/Arcade-taitoF3_MiSTer/releases/"Darius Gaiden.mra" /path/to/mame/zips Assets/taitof3/common/dariusg.rom
    ```
 4. Insert your MicroSD card into the Analogue Pocket, navigate to **openFPGA** → **Taito F3 System**, select your game, and enjoy!
+
+---
+
+## Analogizer Support (branch `analogizer`)
+
+This branch adds support for the [Analogizer](https://github.com/RndMnkIII/Analogizer/wiki) adapter on the Analogue Pocket's cartridge port. The first version is deliberately small, because the core already fills the FPGA:
+
+| | Supported | Not in this build |
+|---|---|---|
+| Analog video | **RGBS** and RGsB, native 15 kHz (320x224 / 232, 58.94 Hz) | YPbPr, Y/C, 31 kHz scandoubler (scanlines, HQ2x) |
+| SNAC controllers | **DB15, NES, SNES, PlayStation** (and SNES with A,B and X,Y swapped), **one or two players** | PC Engine, N64, GunCon, analog sticks of the PlayStation pad |
+
+- **Remove the game cartridge** from the Pocket before using it. Settings come from `Assets/analogizer/common/analogizer.bin`, written with the Analogizer Configurator (video type, SNAC controller type and controller assignment); without the file you get RGBS and the Pocket controls.
+- **Two players:** set the controller assignment to "SNAC P1/P2 -> P1/P2" and plug a pad in each SNAC port. With one SNAC pad, a pad on the Dock is still player 2. Player 2 has no turbo and no pause.
+- It is a **separate core**, ID `danimanx.SpaceFish_Analogizer`, so it installs next to the official SpaceFish and does not replace it. The ROMs in `Assets/taitof3/common/` are shared; the EEPROM saves are not (copy `/Saves/taitof3/danimanx.SpaceFish/*.sav` to `/Saves/taitof3/danimanx.SpaceFish_Analogizer/` to keep your high scores and settings).
+- A SNAC pad is mapped like the Pocket controls (table below): SNES `Y/B/A/X/L/R` and PlayStation `Square/Cross/Circle/Triangle/L1/R1` = Buttons 1 to 6, `Select` = coin, `Start` = start. A NES pad has buttons 2 and 3 only. Only the PlayStation pad can reach the service switch (L2).
+- Vertical (TATE) games are rotated by the Pocket scaler only; on a CRT they are not.
+- To fit in the device this build **removes the core's debug overlay** (the hex diagnostic page); the `debug overlay` setting does nothing.
+- Built by GitHub Actions (`.github/workflows/analogizer-*.yml`): fits in the FPGA and meets timing. **Not tested on hardware yet.**
+
+The file format of `analogizer.bin`, the full button mapping per controller type, the build and the resource figures are in [`Analogizer.md`](Analogizer.md).
 
 ---
 
@@ -192,6 +214,7 @@ See [`PORTING.md`](PORTING.md) for full architectural documentation, including:
 
 Contributions, test reports, and hardware verification are welcome!
 
+- **Analogizer:** [`Analogizer.md`](Analogizer.md) covers the analog video and SNAC support, the CI workflows (`.github/workflows/analogizer-*.yml`) and the M10K/MLAB trade-off.
 - **Porting & Architectural Reference:** Review [`PORTING.md`](PORTING.md) for details on memory bus arbiter channels, PSRAM framebuffer integration, and PLL clock synthesis.
 - **ROM Generation & Packaging:** Use `tools/build_rom.py` and `tools/package_pocket.py` to produce properly tagged `.rom` files and openFPGA release bundles.
 - **Game Compatibility & Edge Cases:** Refer to test cases documented in [`PORTING.md`](PORTING.md) (such as *Gekirindan*, *Ray Force*, and *Darius Gaiden*) to verify video visarea, extend mode flags, and sound CPU synchronization.
@@ -206,4 +229,5 @@ Contributions, test reports, and hardware verification are welcome!
 - TG68K.C 68020/68000 CPU core by **Tobias Gubener**.
 - ES5505 Ensoniq sound core by **spacestate1**.
 - openFPGA APF framework and tools by **Analogue**.
+- Analogizer layer and the shared Analogizer RTL by **RndMnkIII** ([Analogizer](https://github.com/RndMnkIII/Analogizer)), added in the `analogizer` branch; the SpaceFish game logic is DanimanX's.
 - Licensed under the **GNU General Public License v3.0 (GPL-3.0)**.

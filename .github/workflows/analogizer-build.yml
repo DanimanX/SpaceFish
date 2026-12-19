@@ -1,0 +1,160 @@
+# Analogizer build of the SpaceFish core: simulation benches, Quartus compile with a timing gate,
+# and the SD card package made by tools/package_pocket.py.
+# Artifacts only: nothing is released or committed.
+name: Analogizer build
+
+on:
+  push:
+    branches: [analogizer]
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+    inputs:
+      seed:
+        description: "Quartus fitter seed (blank = the one in pocket_spacefish.qsf)"
+        required: false
+      quartus_image:
+        description: "Quartus container image"
+        required: false
+        default: "chriz2600/quartus-lite:23.1.1"
+      variant:
+        description: "lite: RGBS and SNAC DB15/NES/SNES (as in the QSF). full: the whole Analogizer layer (scandoubler, HQ2x, Y/C, YPbPr, PSX, N64, PCE), which may not fit. baseline: the official sources of master without any Analogizer, to measure what the core alone uses (use with timing_gate=report)"
+        required: false
+        default: "lite"
+        type: choice
+        options: [lite, full, baseline]
+      linebuf:
+        description: "Line buffers of the Analogizer scandoubler: mlab (as in the QSF) or auto (the fitter chooses, may need M10K)"
+        required: false
+        default: "mlab"
+        type: choice
+        options: [mlab, auto]
+      timing_gate:
+        description: "enforce: no package if any slack is negative. report: only report it and package anyway (the official SpaceFish build itself has a negative slack, see Analogizer.md)"
+        required: false
+        default: "report"
+        type: choice
+        options: [enforce, report]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: analogizer-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sim:
+    name: Verilator benches
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y verilator
+      - run: sh src/fpga/analogizer/sim/layer/run.sh
+      - run: sh src/fpga/analogizer/sim/n64/run.sh
+      - run: sh src/fpga/analogizer/sim/n64/run_snac.sh
+
+  build:
+    name: Quartus compile
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    env:
+      IMAGE: ${{ github.event.inputs.quartus_image || 'chriz2600/quartus-lite:23.1.1' }}
+      SEED: ${{ github.event.inputs.seed }}
+      LINEBUF: ${{ github.event.inputs.linebuf || 'mlab' }}
+      VARIANT: ${{ github.event.inputs.variant || 'lite' }}
+      TIMING_GATE: ${{ github.event.inputs.timing_gate || 'report' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Free disk space for the Quartus image
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL
+          docker image prune -af >/dev/null
+          df -h /
+      - name: Pull Quartus image
+        run: docker pull -q "$IMAGE"
+      - name: Set fitter seed
+        if: env.SEED != ''
+        run: |
+          [[ "$SEED" =~ ^[0-9]+$ ]] || { echo "::error::seed must be a number"; exit 1; }
+          printf '\nset_global_assignment -name SEED %s\n' "$SEED" >> src/fpga/pocket_spacefish.qsf
+      - name: Baseline, the official sources of master
+        if: env.VARIANT == 'baseline'
+        run: |
+          git fetch --depth=1 origin master
+          git checkout FETCH_HEAD -- src/fpga apf
+          git status --short | head
+      - name: Build the full Analogizer layer
+        if: env.VARIANT == 'full'
+        run: sed -i '/VERILOG_MACRO "ANALOGIZER_LITE=1"/d' src/fpga/pocket_spacefish.qsf
+      - name: Let the fitter place the line buffers
+        if: env.LINEBUF == 'auto'
+        run: |
+          sed -i '/VERILOG_MACRO "ANALOGIZER_LINEBUF_MLAB=1"/d' src/fpga/pocket_spacefish.qsf
+          grep -c ANALOGIZER_LINEBUF_MLAB src/fpga/pocket_spacefish.qsf || true
+      - name: Compile
+        run: bash tools/analogizer_ci/quartus.sh "quartus_sh --flow compile pocket_spacefish"
+      - name: Hand the container's files back to the runner
+        if: always()
+        run: sudo chown -R "$USER" src/fpga
+      - name: Report resources and timing
+        if: always()
+        run: |
+          python3 tools/analogizer_ci/annotate.py notice "Quartus version" src/fpga/output_files/pocket_spacefish.flow.rpt "Quartus Prime Version"
+          python3 tools/analogizer_ci/annotate.py notice "Fitter summary" src/fpga/output_files/pocket_spacefish.fit.summary
+          python3 tools/analogizer_ci/annotate.py notice "Timing summary" src/fpga/output_files/pocket_spacefish.sta.summary "^(Type|Slack)"
+          if [ -f src/fpga/output_files/pocket_spacefish.fit.summary ]; then :; else
+            cat src/fpga/output_files/*.map.rpt src/fpga/output_files/*.fit.rpt 2>/dev/null | grep -E "^Error" > errors.txt || true
+            python3 tools/analogizer_ci/annotate.py error "Quartus errors" errors.txt
+          fi
+      - name: Timing gate
+        id: timing
+        run: |
+          python3 tools/analogizer_ci/check_timing.py src/fpga/output_files/pocket_spacefish.sta.summary --out src/fpga/output_files/timing.json
+      - name: Worst paths when timing fails
+        if: steps.timing.outputs.timing_ok != 'true'
+        run: |
+          bash tools/analogizer_ci/quartus.sh "quartus_sta -t /build/tools/analogizer_ci/report_failing_paths.tcl pocket_spacefish"
+          sudo chown -R "$USER" src/fpga
+          python3 tools/analogizer_ci/annotate.py error "Worst setup paths (slow 85C)" src/fpga/timing_dump/slow85_setup_summary.txt
+          python3 tools/analogizer_ci/annotate.py error "Worst path in detail" src/fpga/timing_dump/slow85_setup_full.txt "Location|FF_|DDIO|IOOBUF|PIN_|Slack"
+          if [ "$TIMING_GATE" = "enforce" ]; then
+            echo "::error::Timing is not met: no bitstream is packaged."
+            exit 1
+          fi
+          echo "::warning::Timing is not met, packaging anyway (timing_gate=report)."
+      - name: Bitstream checksum
+        run: |
+          test -s src/fpga/output_files/pocket_spacefish.rbf
+          sha256sum src/fpga/output_files/pocket_spacefish.rbf | tee bitstream.sha256
+          python3 tools/analogizer_ci/annotate.py notice "Bitstream SHA-256 (raw .rbf)" bitstream.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bitstream
+          path: src/fpga/output_files/pocket_spacefish.rbf
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: quartus-reports
+          path: |
+            src/fpga/output_files/*.rpt
+            src/fpga/output_files/*.summary
+            src/fpga/output_files/timing.json
+            src/fpga/timing_dump
+
+  package:
+    name: Package
+    needs: [sim, build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: bitstream
+          path: src/fpga/output_files
+      - name: Package
+        run: python3 tools/package_pocket.py --rbf src/fpga/output_files/pocket_spacefish.rbf --out dist --version "analogizer-${GITHUB_SHA::7}" --require-rbf
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SpaceFish-Analogizer
+          path: dist/*.zip

@@ -23,6 +23,7 @@ module f3_pocket_top (
 
 	// APF pad
 	input  wire [31:0] pad_key,
+	input  wire [15:0] pad_key2,
 	input  wire        apf_dataslot_complete,
 
 	// Video out to APF scaler
@@ -33,6 +34,16 @@ module f3_pocket_top (
 	output wire        video_skip,
 	output wire        video_vs,
 	output wire        video_hs,
+
+	// Native raster tap for the Analogizer layer (clk_sys domain, one clk_sys
+	// cycle of ana_ce per pixel; the data of a pixel is valid during that cycle).
+	output wire        ana_clk,
+	output wire        ana_ce,
+	output wire [23:0] ana_rgb,
+	output wire        ana_hs,
+	output wire        ana_vs,
+	output wire        ana_hb,
+	output wire        ana_vb,
 
 	// Audio out to APF I2S DAC
 	output wire        audio_mclk,
@@ -117,7 +128,12 @@ module f3_pocket_top (
 	wire [31:0]  joystick_1;
 	wire         core_reset_btn;
 	wire         service_mode;
+`ifdef SPACEFISH_NO_DEBUG
+	// Analogizer branch: no debug overlay (see rayforce_video.sv); the setting is ignored
+	wire         dbg_overlay = 1'b0;
+`else
 	wire         dbg_overlay;
+`endif
 	wire [1:0]   audio_boost;
 	wire [1:0]   screen_orient;
 
@@ -147,6 +163,7 @@ module f3_pocket_top (
 		.bridge_wr      ( bridge_wr ),
 		.bridge_wr_data ( bridge_wr_data ),
 		.pad_key        ( pad_key ),
+		.pad_key2       ( pad_key2 ),
 		.apf_dataslot_complete ( apf_dataslot_complete ),
 
 		.clk_sys        ( clk_sys ),
@@ -158,7 +175,11 @@ module f3_pocket_top (
 		.joystick_1     ( joystick_1 ),
 		.core_reset_btn ( core_reset_btn ),
 		.service_mode   ( service_mode ),
+`ifdef SPACEFISH_NO_DEBUG
+		.dbg_overlay    ( ),
+`else
 		.dbg_overlay    ( dbg_overlay ),
+`endif
 		.audio_boost    ( audio_boost ),
 		.screen_orient  ( screen_orient ),
 
@@ -1119,6 +1140,7 @@ module f3_pocket_top (
 
 	// Raster timing generator (MAME taito_f3.cpp)
 	wire vid_hsync, vid_vsync;
+	wire vid_ce_pix;
 	wire [7:0] dbg_vid_r, dbg_vid_g, dbg_vid_b;
 	rayforce_video u_vid_timing (
 		.clk        ( clk_sys ),
@@ -1145,7 +1167,7 @@ module f3_pocket_top (
 		.div_o      ( vid_div ),
 		.hcnt_o     ( vid_hcnt ),
 		.vcnt_o     ( vid_vcnt ),
-		.ce_pix     ( ),
+		.ce_pix     ( vid_ce_pix ),
 		.r          ( dbg_vid_r ), .g ( dbg_vid_g ), .b ( dbg_vid_b ),
 		.hblank     ( hblank ),
 		.vblank     ( vblank ),
@@ -1180,6 +1202,24 @@ module f3_pocket_top (
 	assign video_rgb = video_de ? active_rgb : (vid_vsync ? 24'h000000 : endline_cmd);
 	assign video_hs  = vid_hsync;
 	assign video_vs  = vid_vsync;
+
+	// -------------------------------------------------------------------------
+	// Analogizer video tap
+	//
+	// No registers here (the design fills the device): the raster generator advances
+	// hcnt/vcnt and rf_video_pipe updates its pixel on the same clk_sys edge on which
+	// vid_ce_pix rises (div 7 -> 0), so rgb, blanking and syncs are the new pixel's
+	// during the vid_ce_pix cycle. The layer samples them at the end of that cycle,
+	// on the rising edge of ce. The picture is the one the Pocket gets (including the
+	// debug overlay); the Pocket-only scaler command pixels are not part of it.
+	// -------------------------------------------------------------------------
+	assign ana_clk = clk_sys;
+	assign ana_ce  = vid_ce_pix;
+	assign ana_rgb = active_rgb;
+	assign ana_hs  = vid_hsync;
+	assign ana_vs  = vid_vsync;
+	assign ana_hb  = hblank;
+	assign ana_vb  = vblank;
 
 	// -------------------------------------------------------------------------
 	// 7. Sound Board (rf_sound_main + ES5505 + I2S)

@@ -18,7 +18,8 @@ module pk_io #(
 	input  wire [31:0] bridge_wr_data,
 
 	// ---- APF pad controller ------------------------------------------------
-	input  wire [31:0] pad_key,          // APF key bitmap
+	input  wire [31:0] pad_key,          // APF key bitmap, player 1
+	input  wire [15:0] pad_key2,         // APF key bitmap, player 2 (Pocket dock pad or Analogizer SNAC)
 	input  wire        apf_dataslot_complete,
 
 	// ---- Core side ---------------------------------------------------------
@@ -526,6 +527,21 @@ module pk_io #(
 		joystick_0[11] <= pad_key[14]; // Select / Coin
 		joystick_0[12] <= pad_key[10]; // L2 / Service (separate from test_sw to avoid SERVICE SWITCH ERROR)
 		joystick_0[13] <= pad_key[15] & pad_key[14];  // Start+Select = Pause
+
+		// Player 2: same layout as player 1, no turbo and no pause
+		joystick_1[0]  <= pad_key2[3];  // Right
+		joystick_1[1]  <= pad_key2[2];  // Left
+		joystick_1[2]  <= pad_key2[1];  // Down
+		joystick_1[3]  <= pad_key2[0];  // Up
+		joystick_1[4]  <= pad_key2[7];  // Button 1 (Y)
+		joystick_1[5]  <= pad_key2[5];  // Button 2 (B)
+		joystick_1[6]  <= pad_key2[4];  // Button 3 (A)
+		joystick_1[7]  <= pad_key2[6];  // Button 4 (X)
+		joystick_1[8]  <= pad_key2[8];  // Button 5 (L)
+		joystick_1[9]  <= pad_key2[9];  // Button 6 (R)
+		joystick_1[10] <= pad_key2[15]; // Start
+		joystick_1[11] <= pad_key2[14]; // Select / Coin
+		joystick_1[12] <= pad_key2[10]; // L2 / Service
 	end
 
 endmodule

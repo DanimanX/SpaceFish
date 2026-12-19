@@ -4,7 +4,7 @@ Assemble a release package for Analogue Pocket SD card deployment.
 Generates bitstream.rbf_r (bit-reversed per APF requirement) and structures:
   Release/
     sd_card/
-      Cores/danimanx.SpaceFish/
+      Cores/danimanx.SpaceFish_Analogizer/
         bitstream.rbf_r
         core.json
         data.json
@@ -22,7 +22,7 @@ Generates bitstream.rbf_r (bit-reversed per APF requirement) and structures:
       Assets/taitof3/
         common/
           README.txt
-        danimanx.SpaceFish/
+        danimanx.SpaceFish_Analogizer/
           Darius Gaiden - Silver Hawk.json
           ...
 
@@ -45,6 +45,8 @@ def main():
     parser.add_argument("--apf", default="apf", help="Path to APF template tree")
     parser.add_argument("--out", default="Release", help="Output directory")
     parser.add_argument("--version", default="v1.2.1", help="Release version tag")
+    parser.add_argument("--require-rbf", action="store_true",
+                        help="fail instead of packaging an empty placeholder when the .rbf is missing (used by CI)")
     args = parser.parse_args()
 
     here = os.path.abspath(os.path.dirname(__file__) + "/..")
@@ -65,7 +67,11 @@ def main():
         shutil.copytree(src_item, dst_item)
 
     # 2. Convert RBF to bit-reversed RBF_R if RBF exists
-    core_dir = os.path.join(sd_path, "Cores", "danimanx.SpaceFish")
+    # the one core folder of apf/Cores (its name is the core ID: author.shortname)
+    core_ids = sorted(os.listdir(os.path.join(sd_path, "Cores")))
+    if len(core_ids) != 1:
+        sys.exit(f"Error: expected one core folder in apf/Cores, found {core_ids}")
+    core_dir = os.path.join(sd_path, "Cores", core_ids[0])
     rbf_r_path = os.path.join(core_dir, "bitstream.rbf_r")
     if os.path.isfile(rbf_path):
         print(f"Converting {rbf_path} -> {rbf_r_path} (bit reversal)...")
@@ -76,6 +82,8 @@ def main():
             fout.write(rbf_r_data)
         print(f"Wrote bitstream.rbf_r ({len(rbf_r_data)} bytes)")
     else:
+        if args.require_rbf:
+            sys.exit(f"Error: RBF bitstream not found at {rbf_path}")
         print(f"Notice: RBF bitstream not found at {rbf_path}. Creating placeholder if not present.")
         if not os.path.exists(rbf_r_path):
             with open(rbf_r_path, "wb") as f:
@@ -96,7 +104,7 @@ def main():
         )
 
     # 4. Create ZIP archive
-    zip_filename = f"SpaceFish_Pocket_{args.version}.zip"
+    zip_filename = f"SpaceFish_Analogizer_Pocket_{args.version}.zip"
     zip_path = os.path.join(out_path, zip_filename)
     print(f"Creating ZIP archive {zip_path}...")
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zipf:
