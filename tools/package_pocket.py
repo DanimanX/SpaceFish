@@ -44,7 +44,7 @@ def main():
     parser.add_argument("--rbf", default="src/fpga/output_files/pocket_spacefish.rbf", help="Path to compiled .rbf bitstream")
     parser.add_argument("--apf", default="apf", help="Path to APF template tree")
     parser.add_argument("--out", default="Release", help="Output directory")
-    parser.add_argument("--version", default="v1.2.0", help="Release version tag")
+    parser.add_argument("--version", default="v1.2.1", help="Release version tag")
     args = parser.parse_args()
 
     here = os.path.abspath(os.path.dirname(__file__) + "/..")

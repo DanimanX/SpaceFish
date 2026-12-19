@@ -75,19 +75,20 @@ module pk_io #(
 		apf_reset_n_d <= apf_reset_n;
 		if (apf_reset_n && !apf_reset_n_d) reset_tog_74 <= ~reset_tog_74;
 		else if (bridge_wr) begin
+			// bridge_endian_little = 1 byte-swaps 32-bit bridge_wr_data so APF
+			// interact.json values arrive in [31:24]; accept either byte order.
 			if (bridge_addr == INTERACT_BASE) begin
-				if (bridge_wr_data[0]) reset_tog_74 <= ~reset_tog_74;
+				if (bridge_wr_data[0] | bridge_wr_data[24]) reset_tog_74 <= ~reset_tog_74;
 			end else if (bridge_addr == (INTERACT_BASE + 32'h4)) begin
-				service_check_74 <= bridge_wr_data[0];
+				service_check_74 <= bridge_wr_data[0] | bridge_wr_data[24];
 			end else if (bridge_addr == (INTERACT_BASE + 32'h8)) begin
-				boost_list_74 <= bridge_wr_data[1:0];
+				boost_list_74 <= bridge_wr_data[1:0] | bridge_wr_data[25:24];
 			end else if (bridge_addr == (INTERACT_BASE + 32'hC)) begin
-				// either byte order: bridge_endian_little may swap the value's bytes
 				dbg_overlay_74 <= bridge_wr_data[0] | bridge_wr_data[24];
 			end else if (bridge_addr == (INTERACT_BASE + 32'h10)) begin
-				orient_list_74 <= bridge_wr_data[1:0];
+				orient_list_74 <= bridge_wr_data[1:0] | bridge_wr_data[25:24];
 			end else if (bridge_addr == (INTERACT_BASE + 32'h14)) begin
-				turbo_rate_74 <= bridge_wr_data[1:0];
+				turbo_rate_74 <= bridge_wr_data[1:0] | bridge_wr_data[25:24];
 			end else if (bridge_addr == (INTERACT_BASE + 32'h18)) begin
 				turbo_mask_74[0] <= bridge_wr_data[0] | bridge_wr_data[24];
 			end else if (bridge_addr == (INTERACT_BASE + 32'h1C)) begin
@@ -523,7 +524,7 @@ module pk_io #(
 		joystick_0[9]  <= pad_key[9];  // Button 6 (R)
 		joystick_0[10] <= pad_key[15]; // Start
 		joystick_0[11] <= pad_key[14]; // Select / Coin
-		joystick_0[12] <= pad_key[10] | service_mode; // L2 / Service
+		joystick_0[12] <= pad_key[10]; // L2 / Service (separate from test_sw to avoid SERVICE SWITCH ERROR)
 		joystick_0[13] <= pad_key[15] & pad_key[14];  // Start+Select = Pause
 	end
 
