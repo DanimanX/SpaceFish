@@ -23,3 +23,4 @@ banner_raw.jpg
 # ROM files
 roms/*
 !roms/README.md
+dist/

@@ -45,6 +45,8 @@ def main():
     parser.add_argument("--apf", default="apf", help="Path to APF template tree")
     parser.add_argument("--out", default="Release", help="Output directory")
     parser.add_argument("--version", default="v1.2.1", help="Release version tag")
+    parser.add_argument("--require-rbf", action="store_true",
+                        help="fail instead of packaging an empty placeholder when the .rbf is missing (used by CI)")
     args = parser.parse_args()
 
     here = os.path.abspath(os.path.dirname(__file__) + "/..")
@@ -76,6 +78,8 @@ def main():
             fout.write(rbf_r_data)
         print(f"Wrote bitstream.rbf_r ({len(rbf_r_data)} bytes)")
     else:
+        if args.require_rbf:
+            sys.exit(f"Error: RBF bitstream not found at {rbf_path}")
         print(f"Notice: RBF bitstream not found at {rbf_path}. Creating placeholder if not present.")
         if not os.path.exists(rbf_r_path):
             with open(rbf_r_path, "wb") as f:
