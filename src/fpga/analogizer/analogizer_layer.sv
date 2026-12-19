@@ -344,8 +344,14 @@ analogizer_synch #(.WIDTH(32)) p2j_s (.i(p2_joy), .o(p2_joy_74), .clk(clk_74a), 
 analogizer_synch #(.WIDTH(13)) cfg_s (.i({gun_game, gun_active, stick_analog, analogizer_ena, snac_cont_assignment, snac_game_cont_type}),
                              .o({gun_game_74, gun_active_74, stick_analog_74, ana_ena_74, cont_assign_74, cont_type_74}), .clk(clk_74a), .rise(), .fall());
 
+`ifdef ANALOGIZER_LITE
+// Lite build: no PlayStation or N64 pads (their readers are removed), so no sticks to merge
+wire snac_is_psx_analog = 1'b0;
+wire snac_is_n64        = 1'b0;
+`else
 wire snac_is_psx_analog = (cont_type_74 == 5'h12) || (cont_type_74 == 5'h13);
 wire snac_is_n64        = (cont_type_74 == 5'h15);
+`endif
 wire snac_has_sticks    = snac_is_psx_analog || snac_is_n64;
 
 // Pocket key layout: [0] up [1] down [2] left [3] right [4] A [5] B [6] X [7] Y
@@ -414,7 +420,11 @@ always @* begin
             2'd0:    begin use_p1 = 1'b1; end
             2'd1:    begin use_p2 = 1'b1; end
             2'd2:    begin use_p1 = 1'b1; use_p2 = 1'b1; from2_p2 = 1'b1; end
+`ifdef ANALOGIZER_LITE
+            default: begin use_p1 = 1'b1; use_p2 = 1'b1; end   // lite: SNAC P2 is not carried, P1 feeds P1
+`else
             default: begin use_p1 = 1'b1; use_p2 = 1'b1; from2_p1 = 1'b1; end
+`endif
         endcase
     end
 end

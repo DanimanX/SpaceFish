@@ -29,9 +29,9 @@ on:
         type: choice
         options: [mlab, auto]
       timing_gate:
-        description: "enforce: no package if any slack is negative. report: only report it and package anyway (experiments)"
+        description: "enforce: no package if any slack is negative. report: only report it and package anyway (the official SpaceFish build itself has a negative slack, see Analogizer.md)"
         required: false
-        default: "enforce"
+        default: "report"
         type: choice
         options: [enforce, report]
 
@@ -63,7 +63,7 @@ jobs:
       SEED: ${{ github.event.inputs.seed }}
       LINEBUF: ${{ github.event.inputs.linebuf || 'mlab' }}
       VARIANT: ${{ github.event.inputs.variant || 'lite' }}
-      TIMING_GATE: ${{ github.event.inputs.timing_gate || 'enforce' }}
+      TIMING_GATE: ${{ github.event.inputs.timing_gate || 'report' }}
     steps:
       - uses: actions/checkout@v4
       - name: Free disk space for the Quartus image

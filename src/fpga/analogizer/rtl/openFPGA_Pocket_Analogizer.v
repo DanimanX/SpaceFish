@@ -182,7 +182,9 @@ module openFPGA_Pocket_Analogizer #(parameter MASTER_CLK_FREQ=50_000_000, parame
 	//reg [31:0] analogizer_bridge_rd_data;
 	reg  [31:0] analogizer_config = 0;
 	wire [31:0] analogizer_config_s;
+`ifndef ANALOGIZER_LITE
 	reg  [31:0] config_mem [16]; //configuration memory
+`endif
 	
 	analogizer_synch #(.WIDTH(32)) analogizer_sync({i_busyr,analogizer_config[30:0]}, analogizer_config_s, i_clk);
 
@@ -208,13 +210,16 @@ module openFPGA_Pocket_Analogizer #(parameter MASTER_CLK_FREQ=50_000_000, parame
 					word_cnt <= 4'h1;
 					analogizer_config <= bridge_endian_little ? bridge_wr_data  : {bridge_wr_data[7:0],bridge_wr_data[15:8],bridge_wr_data[23:16],bridge_wr_data[31:24]}; 
 				end
+`ifndef ANALOGIZER_LITE
 				else begin
 					word_cnt <= word_cnt + 4'h1;
 					config_mem[bridge_addr[3:0]] <= bridge_endian_little ? bridge_wr_data  : {bridge_wr_data[7:0],bridge_wr_data[15:8],bridge_wr_data[23:16],bridge_wr_data[31:24]}; 
 				end
+`endif
 			end
 			endcase
 		end
+`ifndef ANALOGIZER_LITE
 		if(bridge_rd) begin
 			case(bridge_addr[31:24])
 			ADDRESS_ANALOGIZER_CONFIG: begin
@@ -223,8 +228,15 @@ module openFPGA_Pocket_Analogizer #(parameter MASTER_CLK_FREQ=50_000_000, parame
 			end
 			endcase
 		end
+`endif
 	end
+`ifdef ANALOGIZER_LITE
+	// Lite build: analogizer.bin is write-only (no read-back, no words 1..15 kept)
+	always @(*) analogizer_bridge_rd_data = 32'h0;
+	assign memory_out = 32'h0;
+`else
 	assign memory_out = config_mem[bridge_addr[3:0]];
+`endif
 	assign busy = i_busyrr;
 	reg i_busyrr;
 

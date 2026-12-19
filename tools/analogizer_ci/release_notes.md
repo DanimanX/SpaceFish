@@ -17,6 +17,6 @@ Settings are read from `Assets/analogizer/common/analogizer.bin`.
 
 ## Status
 
-Pre-release. It builds and meets timing in GitHub Actions (the release workflow checks it); it has not been tested on hardware.
+Pre-release. It builds in GitHub Actions; it has not been tested on hardware. The official SpaceFish build already reports a small negative setup slack in Quartus 23.1 (see Analogizer.md), and so may this one.
 
 Source code: this tag (GPL-3.0-or-later).

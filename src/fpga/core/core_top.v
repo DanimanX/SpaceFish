@@ -468,7 +468,12 @@ analogizer_layer #(
 
 // "Blank Pocket screen" (analogizer.bin): black picture on the Pocket/Dock while the Analogizer is
 // on. Only the visible pixels are blanked; the end-of-line scaler slot commands pass.
+`ifdef ANALOGIZER_LITE
+// Lite build: no Pocket screen blanking (saves logic in a device that is full)
+assign video_rgb = pocket_rgb;
+`else
 assign video_rgb = (ana_pocket_blank && video_de) ? 24'd0 : pocket_rgb;
+`endif
 
 endmodule
 `default_nettype wire
