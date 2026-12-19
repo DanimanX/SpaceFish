@@ -9,12 +9,13 @@ The game logic is DanimanX's SpaceFish, unchanged. This branch only adds the Ana
 same method as the earlier Analogizer ports (the Sega X Board `analogizer` branch is the template for the layer, the
 CI workflows and this document).
 
-**Scope (first version): analog video RGBS only, and SNAC DB15, NES and SNES on player 1.** Y/C, YPbPr, the 31 kHz
-scandoubler (scanlines, HQ2x) and the PlayStation, N64 and PC Engine controllers are left out for now: SpaceFish uses
-all 308 M10K blocks and most of the LABs, and those stages need RAM and logic that are not free. They can come back
-when there is room (see [Lite and full builds](#lite-and-full-builds)).
+**Scope: analog video RGBS (and RGsB) only; SNAC DB15, NES, SNES and PlayStation pads, for one or two players.** Y/C,
+YPbPr, the 31 kHz scandoubler (scanlines, HQ2x), the analog sticks of the PlayStation pad and the N64, PC Engine and
+GunCon readers are left out for now: SpaceFish uses all 308 M10K blocks and nearly all the LABs, and those stages need
+RAM and logic that are not free. They can come back when there is room (see
+[Lite and full builds](#lite-and-full-builds)).
 
-**Status: it builds, fits and meets timing in GitHub Actions (run 50526873474, Quartus 23.1); not tested on
+**Status: it builds, fits and meets timing in GitHub Actions (run 50534124670, Quartus 23.1); not tested on
 hardware.** It fits only because this branch also **removes the debug overlay of the core** (see
 [Debug overlay removed](#debug-overlay-removed)): without that, even the lite layer did not fit.
 
@@ -36,9 +37,9 @@ file is bits 7..0. This build reads it in `openFPGA_Pocket_Analogizer.v` and act
 
 | Bits | Field | Values | What this build does |
 |---|---|---|---|
-| 4..0 | SNAC controller type | 0 none · **1 DB15** · **2 NES** · **3 SNES** · **9 DB15 fast** · **0xB SNES with A,B ↔ X,Y swapped** · 0xC / 0xD / 0xE NES / SNES / DB15 (PS/2 variants) | The types in bold are read. 0xC to 0xE read the pad as NES, SNES and DB15. 4 to 6 (PC Engine), 0x10 to 0x13 (PlayStation), 0x15 (N64) and the others are **not in this build**: the player assigned to SNAC gets an empty pad |
+| 4..0 | SNAC controller type | 0 none · **1 DB15** · **2 NES** · **3 SNES** · **9 DB15 fast** · **0xB SNES with A,B ↔ X,Y swapped** · 0xC / 0xD / 0xE NES / SNES / DB15 (PS/2 variants) · **0x10 PlayStation** · **0x11 PlayStation fast** · **0x12 / 0x13 PlayStation analog** | The types in bold are read. 0xC to 0xE read the pad as NES, SNES and DB15 (NES and SNES: one player only). 0x12 and 0x13 read the PlayStation pad like 0x10 and 0x11: **the analog sticks are not used**, only the D-pad and the buttons. 4 to 6 (PC Engine), 0x15 (N64) and the others are **not in this build**: the player assigned to SNAC gets an empty pad |
 | 5 | Analogizer enable | | Ignored: the layer is always on while the core runs |
-| 9..6 | Controller assignment | 0 SNAC P1 → P1 · 1 SNAC P1 → P2 · 2 SNAC P1/P2 → P1/P2 · 3 SNAC P1/P2 → P2/P1 | The game only has player 1: **0, 2 and 3 all feed player 1 from SNAC P1**; 1 feeds player 2, which the game does not read |
+| 9..6 | Controller assignment | 0 SNAC P1 → P1 · 1 SNAC P1 → P2 · 2 SNAC P1/P2 → P1/P2 · 3 SNAC P1/P2 → P2/P1 | All four work: **2 is the two-player option** (the pad in SNAC port 1 is player 1 and the one in port 2 is player 2), 3 swaps them, 0 and 1 use one SNAC pad as player 1 or as player 2 |
 | 13..10 | Video type | 0 RGBS · 1 RGsB · 2 YPbPr · 3 Y/C NTSC · 4 Y/C PAL · 5 to 9 scandoubler (none, scanlines 25 / 50 / 75 %, HQ2x) | **0 RGBS, 1 RGsB**. Every other value gives RGBS at 15 kHz (those stages are not in this build) |
 | 14 | Blank Pocket screen | | Ignored (removed to save logic) |
 | 15 | OSD | | Ignored |
@@ -52,6 +53,10 @@ Examples (bytes in file order):
 |---|---|---|
 | RGBS, SNES pad on player 1 | `0x00000003` | `03 00 00 00` |
 | RGBS, NES pad on player 1 | `0x00000002` | `02 00 00 00` |
+| RGBS, PlayStation pad on player 1 | `0x00000010` | `10 00 00 00` |
+| RGBS, two SNES pads (players 1 and 2) | `0x00000083` | `83 00 00 00` |
+| RGBS, two DB15 pads | `0x00000081` | `81 00 00 00` |
+| RGBS, two PlayStation pads | `0x00000090` | `90 00 00 00` |
 | RGBS, DB15 pad on player 1 | `0x00000001` | `01 00 00 00` |
 | RGsB, SNES pad on player 1 | `0x00000403` | `03 04 00 00` |
 | RGBS only, Pocket controls | `0x00000000` | `00 00 00 00` |
@@ -79,36 +84,55 @@ clk_sys / 8 (53.367 MHz / 8): **15.44 kHz horizontal, 58.94 Hz vertical**.
 
 ## SNAC controllers
 
-**DB15, NES and SNES** (the serial-latch controllers), read by `serlatch_gc.v` (200 kHz serial clock; type 9 is the fast DB15 variant).
-PC Engine, PlayStation, N64 and the GunCon are not in this build; choosing one of them leaves the assigned player
-with an empty pad, because a SNAC type other than "none" replaces the Pocket controls of the players it is assigned
-to. Set the type to DB15, NES, SNES, or to none (0). The game only uses **player 1**: assign SNAC P1 to Pocket P1
-(assignment 0). Player 2 is not wired in this port.
+**DB15, NES, SNES and PlayStation pads**, for one or two players. The DB15, NES and SNES pads are read by
+`serlatch_gc.v` (type 9 is the fast DB15 variant) and the PlayStation pads by `analogizer_psx.sv` (type 0x10; 0x11 polls
+faster). PC Engine, N64 and the GunCon are not in this build; choosing one of them leaves the assigned player with an
+empty pad, because a SNAC type other than "none" replaces the Pocket controls of the players it is assigned to. Set
+the type to one of the supported ones, or to none (0).
+
+### One or two players
+
+The game has two players and takes the second from the Pocket's player 2, so there are two ways to play with two:
+
+- **Two SNAC pads:** set the controller assignment to **2** (SNAC P1/P2 → P1/P2) in the Analogizer configuration, with
+  an adapter that has a second port. The pad in SNAC port 1 is player 1 and the pad in port 2 is player 2. Assignment
+  **3** swaps them. One controller type is chosen for both ports. The NES, SNES and PlayStation readers do read two
+  ports and the DB15 reader reads both players of its 24-bit shift, but no second pad has been tried on hardware.
+- **One SNAC pad and a Dock controller:** assignment 0 puts the SNAC pad on player 1 and leaves the Pocket's player 2
+  (a pad on the Dock, over USB or Bluetooth) as player 2. Assignment 1 does the opposite.
+
+Player 2 has the same mapping as player 1, with two differences: **no turbo / auto-fire** (that setting only acts on
+player 1) and **no pause** (Start + Select). Coin, start and the service switch are per player as the game reads them
+(the service switch is shared: either L2 works).
 
 ### How the controls are mapped
 
 Two steps. The SNAC reader turns the pad into the Pocket's own key layout (the same bits a Pocket or Dock controller
 sends), and the core then maps those keys to the arcade controls exactly as it does for the Pocket (`pk_io.sv`). So a SNAC
-pad behaves like the Pocket, including **turbo / auto-fire** (Core Settings) on buttons 1 to 4.
+pad behaves like the Pocket, including **turbo / auto-fire** (Core Settings) on buttons 1 to 4 of player 1. The table is
+the same for player 1 and player 2.
 
-| Arcade control | Pocket key | DB15 | NES | SNES | SNES swapped (0xB) |
-|---|---|---|---|---|---|
-| Joystick | D-pad | stick | D-pad | D-pad | D-pad |
-| Button 1 | Y | D | not available | Y | B |
-| Button 2 | B | B | B | B | Y |
-| Button 3 | A | A | A | A | X |
-| Button 4 | X | C | not available | X | A |
-| Button 5 | L1 | E | not available | L | L |
-| Button 6 | R1 | F | not available | R | R |
-| Insert coin | Select | Select | Select | Select | Select |
-| 1P start | Start | Start | Start | Start | Start |
-| Pause | Start + Select | both | both | both | both |
-| Service / test switch | L2 | not available | not available | not available | not available |
+| Arcade control | Pocket key | DB15 | NES | SNES | SNES swapped (0xB) | PlayStation |
+|---|---|---|---|---|---|---|
+| Joystick | D-pad | stick | D-pad | D-pad | D-pad | D-pad |
+| Button 1 | Y | D | not available | Y | B | Square |
+| Button 2 | B | B | B | B | Y | Cross |
+| Button 3 | A | A | A | A | X | Circle |
+| Button 4 | X | C | not available | X | A | Triangle |
+| Button 5 | L1 | E | not available | L | L | L1 |
+| Button 6 | R1 | F | not available | R | R | R1 |
+| Insert coin | Select | Select | Select | Select | Select | Select |
+| Start | Start | Start | Start | Start | Start | Start |
+| Pause (player 1) | Start + Select | both | both | both | both | both |
+| Service / test switch | L2 | not available | not available | not available | not available | L2 |
 
-- A NES pad only reaches buttons 2 and 3, coin and start. Games that need button 1 or 4 want a SNES or DB15 pad.
-- None of the three types has a service button (L2). While a SNAC type is selected the pad **replaces** the Pocket
-  controls of player 1, so the Pocket's own L2 does not work either; set the type to none (0) to reach the service
-  switch, or open the service menu from the game.
+- A NES pad only reaches buttons 2 and 3, coin and start. Games that need button 1 or 4 want a SNES, DB15 or
+  PlayStation pad. Do not connect a Zapper to the NES port 2: its lines are read as that player's buttons 1 and 4.
+- **The PlayStation pad is the only one with a service button (L2).** For the other types, while a SNAC type is
+  selected the pad **replaces** the Pocket controls of that player, so the Pocket's own L2 does not work either; set the
+  type to none (0) to reach the service switch, or open the service menu from the game.
+- The PlayStation pad is read **digitally**: the D-pad and the buttons; R2, L3 and R3 and the analog sticks (types 0x12
+  and 0x13 included) do nothing in this build. The buttons are read from the same bytes in analog mode. Rumble is off.
 - DB15 is read as the 24-bit shift of the Analogizer DB15 adapter, in this order: D, C, B, A, right, left, down, up for
   player 1, the same four directions for player 2, then F, E, select, start (see `rtl/serlatch_gc.v`).
 - Type 0xB is a SNES pad with the A,B pair and the X,Y pair exchanged.
@@ -124,10 +148,11 @@ Copy the packaged `Cores`, `Assets` and `Platforms` folders as described in the 
 | File | Change |
 |---|---|
 | `src/fpga/analogizer/` (new) | Analogizer layer: wrapper (`analogizer_layer.sv`), openFPGA_Pocket_Analogizer v1.4 RTL, SNAC readers, scandoubler, `.qip`, `.sdc` and Verilator benches (`sim/`). Copied from the Sega X Board `analogizer` branch (commit 1744606) |
-| `src/fpga/analogizer/rtl/openFPGA_Pocket_Analogizer.v`, `..._SNAC.sv` | Macro `ANALOGIZER_LITE` removes the scandoubler, Y/C, YPbPr, PlayStation, N64, PC Engine and GunCon blocks (see below) |
+| `src/fpga/analogizer/rtl/openFPGA_Pocket_Analogizer.v`, `..._SNAC.sv` | Macro `ANALOGIZER_LITE` removes the scandoubler, Y/C, YPbPr, N64, PC Engine and GunCon blocks; the PlayStation reader stays (see below) |
 | `src/fpga/analogizer/rtl/hq2x.sv` | Full layer only: the `hq2x_buf` RAMs can be forced into MLAB with `ANALOGIZER_LINEBUF_MLAB` |
+| `src/fpga/pocket_rtl/pk_io.sv`, `f3_pocket_top.sv` | **Player 2:** new input `pad_key2` (the Pocket's `cont2_key`) mapped to `joystick_1`, which the game logic already reads; before, `joystick_1` was never driven. This is in every build of the branch, so a Dock pad is player 2 even without an Analogizer |
 | `src/fpga/pocket_rtl/f3_pocket_top.sv` | `dbg_overlay` forced off under `SPACEFISH_NO_DEBUG`. New `ana_*` outputs: a tap of the native raster, without registers (RGB, syncs, blanking, pixel enable on `clk_sys`) |
-| `src/fpga/core/core_top.v` | Cartridge port driven by the layer instead of tied off; SNAC pads merged into player 1; `analogizer.bin` written at `0xF7xxxxxx` (read-back and Pocket blanking only in the full layer) |
+| `src/fpga/core/core_top.v` | Cartridge port driven by the layer instead of tied off; SNAC pads merged into players 1 and 2 (`cont1_key`, `cont2_key`); `analogizer.bin` written at `0xF7xxxxxx` (read-back and Pocket blanking only in the full layer) |
 | `src/fpga/pocket_spacefish.qsf` | Adds `analogizer/analogizer.qip`, `ANALOGIZER_LITE=1`, `SPACEFISH_NO_DEBUG=1` and `ANALOGIZER_LINEBUF_MLAB=1` |
 | `upstream/Arcade-taitoF3_MiSTer/rtl/rayforce_video.sv` | Macro `SPACEFISH_NO_DEBUG`: diagnostic page removed, raster timing kept |
 | `apf/Cores/danimanx.SpaceFish/core.json` | Platform id `analogizer`, `cartridge_adapter` 0 |
@@ -151,10 +176,10 @@ The build in this branch is the **lite** one: the QSF defines `ANALOGIZER_LITE`,
 
 - removes the scandoubler, scanlines, HQ2x, Y/C and YPbPr stages in `openFPGA_Pocket_Analogizer.v`; the video type is
   forced to RGBS (or RGsB when chosen), at the game's native 15 kHz;
-- removes the PlayStation, N64, PC Engine (2/6 button and multitap) readers and the GunCon in
-  `openFPGA_Pocket_Analogizer_SNAC.sv`; the serial-latch reader (DB15, NES, SNES) stays;
-- drops the stick merge and SNAC player 2 in `analogizer_layer.sv` (the assignment "SNAC P1/P2 → P2/P1" feeds P1 from
-  SNAC P1);
+- removes the N64 and PC Engine (2/6 button and multitap) readers and the GunCon in
+  `openFPGA_Pocket_Analogizer_SNAC.sv`; the serial-latch reader (DB15, NES, SNES) and the PlayStation pad reader stay;
+- drops the stick merge in `analogizer_layer.sv` (the PlayStation analog sticks are not used, and the sticks'
+  registers are optimised away); both SNAC players and all four assignments are kept;
 - makes `analogizer.bin` write-only (no read-back, words 1 to 15 not kept) in `openFPGA_Pocket_Analogizer.v`;
 - removes the **Blank Pocket screen** option in `core_top.v` (the Pocket screen always shows the game);
 - and, in every build, the video tap in `f3_pocket_top.sv` has no registers of its own.
@@ -196,10 +221,10 @@ Results (GitHub Actions, Quartus 23.1, `analogizer` branch with `ANALOGIZER_LITE
 
 | | Official v1.2.1 (baseline run) | With Analogizer (lite, no debug overlay) |
 |---|---|---|
-| ALMs (of 18,480) | 18,146 (98 %) | 18,078 (98 %) |
+| ALMs (of 18,480) | 18,146 (98 %) | 18,158 (98 %) |
 | M10K blocks (of 308) | 308 | 308 (the lite layer uses none) |
-| Registers | — | 19,175 |
-| Worst setup slack | −0.635 ns | **+0.081 ns**, no negative slack in any corner or check |
+| Registers | — | 19,512 |
+| Worst slack, all checks | −0.635 ns (setup) | **+0.085 ns**, 0 of 100 checks failing (worst setup slack +1.023 ns) |
 
 The official core itself reports a negative setup slack in this Quartus (−0.635 ns at the slow 0 °C corner and
 −0.126 ns at 85 °C, on the PLL output counter 1 clock domain; measured by the `baseline` variant of the workflow).
@@ -240,7 +265,7 @@ different size of problem: the HQ2x line buffers alone need RAM that is not free
   the Quartus compile in CI.
 - Not measured: anything on hardware.
 
-To check on hardware: RGBS (and RGsB) at 15 kHz on a CRT, DB15, NES and SNES pads on player 1, the Pocket screen
+To check on hardware: RGBS (and RGsB) at 15 kHz on a CRT, DB15, NES, SNES and PlayStation pads on players 1 and 2, the Pocket screen
 blanking, that `analogizer.bin` loads, that the game still runs the same with the Analogizer active (audio, NVRAM
 saves), and TATE games on the analog output. Y/C, YPbPr, the scandoubler and the other SNAC types are not part of this build.
 

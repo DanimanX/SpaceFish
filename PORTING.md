@@ -105,13 +105,13 @@ When loaded via openFPGA, `pk_io.sv` automatically extracts the header and confi
 The `analogizer` branch adds the shared Analogizer layer (`src/fpga/analogizer/`) around the unchanged game logic. The
 raster is tapped in `f3_pocket_top.sv` on `clk_sys` (pixel enable = `clk_sys / 8`, 432 × 262 total, 320 visible) and
 fed to `analogizer_layer` in `core_top.v`; the cartridge port, no longer tied off, carries the analog video and the
-SNAC pads, which are merged into player 1's `cont1_key`.
+SNAC pads, which are merged into `cont1_key` and `cont2_key` (players 1 and 2).
 
 Resource note: the 308 M10K blocks are already used (section 4) and the LABs are nearly full, so the branch builds the
-**lite** layer (`ANALOGIZER_LITE` in `pocket_spacefish.qsf`): RGBS at 15 kHz and DB15 / NES / SNES only. The
-scandoubler / HQ2x line buffers, Y/C, YPbPr and the PlayStation, N64 and PC Engine readers are left out until there is
-room; the full layer can be built by hand with the workflow's `variant = full`. See [`Analogizer.md`](Analogizer.md).
+**lite** layer (`ANALOGIZER_LITE` in `pocket_spacefish.qsf`): RGBS at 15 kHz and DB15 / NES / SNES / PlayStation (digital) pads for
+two players (player 2 goes to the game's `j1` through `pk_io`). The scandoubler / HQ2x line buffers, Y/C, YPbPr and the
+N64 and PC Engine readers are left out until there is room; the full layer can be built by hand with the workflow's `variant = full`. See [`Analogizer.md`](Analogizer.md).
 
 To make it fit, `SPACEFISH_NO_DEBUG` (also in the QSF) removes the core's debug overlay: `rayforce_video` keeps only the raster
 timing and the `dbg_*` counters that fed the overlay are optimised away (about 600 registers). The CI build then fits
-(18,078 ALMs) and meets timing.
+(18,158 ALMs) and meets timing.

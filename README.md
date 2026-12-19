@@ -24,7 +24,7 @@ An openFPGA port of the **Taito F3 Arcade System** for the **Analogue Pocket**, 
 - **Configurable Turbo / Auto-Fire:** Frame-synchronized auto-fire (`Off`, `10 Hz`, `15 Hz`, `30 Hz`) with independent per-button enable for Buttons 1–4 in Core Settings.
 - **Persistent 93C46 EEPROM NVRAM:** Automatic load and save of per-game `.sav` EEPROM data (`/Saves/taitof3/danimanx.SpaceFish/<game>.sav`) for cabinet settings, high scores, and clean subsequent boots on titles like *Bubble Memories*.
 - **Full Dock & Custom Controls Support:** Configured for handheld and dock play with APF-compliant remappable action buttons and Start+Select chords.
-- **Analogizer (branch `analogizer`):** analog video (RGBS at 15 kHz) and SNAC controllers (DB15, NES, SNES) on player 1 through the [Analogizer](https://github.com/RndMnkIII/Analogizer/wiki) adapter. See [`Analogizer.md`](Analogizer.md). It builds and meets timing in CI, at the price of removing the core's debug overlay; nothing is tested on hardware.
+- **Analogizer (branch `analogizer`):** analog video (RGBS at 15 kHz) and SNAC controllers (DB15, NES, SNES, PlayStation; one or two players) through the [Analogizer](https://github.com/RndMnkIII/Analogizer/wiki) adapter. See [`Analogizer.md`](Analogizer.md). It builds and meets timing in CI, at the price of removing the core's debug overlay; nothing is tested on hardware.
 
 ---
 
@@ -115,11 +115,12 @@ This branch adds support for the [Analogizer](https://github.com/RndMnkIII/Analo
 | | Supported | Not in this build |
 |---|---|---|
 | Analog video | **RGBS** and RGsB, native 15 kHz (320x224 / 232, 58.94 Hz) | YPbPr, Y/C, 31 kHz scandoubler (scanlines, HQ2x) |
-| SNAC controllers | **DB15, NES, SNES** (and SNES with A,B and X,Y swapped), player 1 | PC Engine, PlayStation, N64, GunCon, player 2 |
+| SNAC controllers | **DB15, NES, SNES, PlayStation** (and SNES with A,B and X,Y swapped), **one or two players** | PC Engine, N64, GunCon, analog sticks of the PlayStation pad |
 
-- **Remove the game cartridge** from the Pocket before using it. Settings come from `Assets/analogizer/common/analogizer.bin`, written with the Analogizer Configurator (video type and SNAC controller type); without the file you get RGBS and the Pocket controls.
+- **Remove the game cartridge** from the Pocket before using it. Settings come from `Assets/analogizer/common/analogizer.bin`, written with the Analogizer Configurator (video type, SNAC controller type and controller assignment); without the file you get RGBS and the Pocket controls.
+- **Two players:** set the controller assignment to "SNAC P1/P2 -> P1/P2" and plug a pad in each SNAC port. With one SNAC pad, a pad on the Dock is still player 2. Player 2 has no turbo and no pause.
 - The package keeps the core ID `danimanx.SpaceFish`, so it replaces the official one.
-- A SNAC pad is mapped like the Pocket controls (table below): SNES `Y/B/A/X/L/R` = Buttons 1 to 6, `Select` = coin, `Start` = start. A NES pad has buttons 2 and 3 only.
+- A SNAC pad is mapped like the Pocket controls (table below): SNES `Y/B/A/X/L/R` and PlayStation `Square/Cross/Circle/Triangle/L1/R1` = Buttons 1 to 6, `Select` = coin, `Start` = start. A NES pad has buttons 2 and 3 only. Only the PlayStation pad can reach the service switch (L2).
 - Vertical (TATE) games are rotated by the Pocket scaler only; on a CRT they are not.
 - To fit in the device this build **removes the core's debug overlay** (the hex diagnostic page); the `debug overlay` setting does nothing.
 - Built by GitHub Actions (`.github/workflows/analogizer-*.yml`): fits in the FPGA and meets timing. **Not tested on hardware yet.**
