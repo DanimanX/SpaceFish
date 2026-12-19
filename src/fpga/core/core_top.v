@@ -5,6 +5,10 @@
 // (bridge bus, commands, video/audio serializers, DRAM/PSRAM controllers)
 // into the SpaceFish pocket top (f3_pocket_top.sv).
 //
+// Modified 2026-12-19 by Javier (RndMnkIII): Analogizer support (cartridge-port
+// video DAC and SNAC controllers, analogizer.bin settings read-back, optional
+// Pocket screen blanking). The game logic is unchanged. See Analogizer.md.
+//
 `default_nettype none
 
 module core_top (
@@ -198,19 +202,8 @@ assign port_ir_tx = 0;
 assign port_ir_rx_disable = 1;
 assign bridge_endian_little = 1;
 
-assign cart_tran_bank3 = 8'hzz;
-assign cart_tran_bank3_dir = 1'b0;
-assign cart_tran_bank2 = 8'hzz;
-assign cart_tran_bank2_dir = 1'b0;
-assign cart_tran_bank1 = 8'hzz;
-assign cart_tran_bank1_dir = 1'b0;
-assign cart_tran_bank0 = 4'hf;
-assign cart_tran_bank0_dir = 1'b1;
-assign cart_tran_pin30 = 1'b0;
-assign cart_tran_pin30_dir = 1'bz;
-assign cart_pin30_pwroff_reset = 1'b0;
-assign cart_tran_pin31 = 1'bz;
-assign cart_tran_pin31_dir = 1'b0;
+// The cartridge port (cart_tran_*, cart_pin30_pwroff_reset) is driven by the
+// Analogizer layer at the end of this file.
 
 assign port_tran_so = 1'bz;
 assign port_tran_so_dir = 1'b0;
@@ -242,10 +235,14 @@ assign aux_scl   = 1'bZ;
 wire [31:0] cmd_bridge_rd_data;
 wire [31:0] nv_bridge_rd_data;
 
+// Analogizer settings read-back window (0xF7xxxxxx, data slot 10 "analogizer.bin")
+wire [31:0] ana_bridge_rd_data;
+
 always @(*) begin
     casex(bridge_addr)
     default:      bridge_rd_data <= 0;
     32'h100000xx: bridge_rd_data <= nv_bridge_rd_data;
+    32'hF7xxxxxx: bridge_rd_data <= ana_bridge_rd_data;
     32'hF8xxxxxx: bridge_rd_data <= cmd_bridge_rd_data;
     endcase
 end
@@ -342,6 +339,16 @@ core_bridge_cmd icb (
     .datatable_q            ( )
 );
 
+// Controller words with the SNAC pads merged in (clk_74a), from the Analogizer layer
+wire [31:0] cont1_key_mix, cont2_key_mix, cont1_joy_mix, cont2_joy_mix;
+
+// Pocket video, before the optional Analogizer screen blanking
+wire [23:0] pocket_rgb;
+
+// Native raster tap of the game for the Analogizer layer (clk_sys domain)
+wire        ana_clk, ana_ce, ana_hs, ana_vs, ana_hb, ana_vb;
+wire [23:0] ana_rgb;
+
 f3_pocket_top if3 (
     .clk_74a                    ( clk_74a ),
     .apf_reset_n                ( reset_n ),
@@ -352,16 +359,24 @@ f3_pocket_top if3 (
     .bridge_wr                  ( bridge_wr ),
     .bridge_wr_data             ( bridge_wr_data ),
 
-    .pad_key                    ( cont1_key ),
+    .pad_key                    ( cont1_key_mix ),
     .apf_dataslot_complete      ( dataslot_allcomplete ),
 
-    .video_rgb          ( video_rgb ),
+    .video_rgb          ( pocket_rgb ),
     .video_rgb_clock    ( video_rgb_clock ),
     .video_rgb_clock_90 ( video_rgb_clock_90 ),
     .video_de           ( video_de ),
     .video_skip         ( video_skip ),
     .video_vs           ( video_vs ),
     .video_hs           ( video_hs ),
+
+    .ana_clk            ( ana_clk ),
+    .ana_ce             ( ana_ce ),
+    .ana_rgb            ( ana_rgb ),
+    .ana_hs             ( ana_hs ),
+    .ana_vs             ( ana_vs ),
+    .ana_hb             ( ana_hb ),
+    .ana_vb             ( ana_vb ),
 
     .audio_mclk         ( audio_mclk ),
     .audio_lrck         ( audio_lrck ),
@@ -400,6 +415,60 @@ f3_pocket_top if3 (
     .boot_done          ( boot_done ),
     .pll_locked_o       ( pll_locked_core )
 );
+
+// ---------------------------------------------------------------- Analogizer
+// Analog video and SNAC controllers on the cartridge port. The layer taps the
+// game's native raster (320 x 224/232 at 59 Hz, 15.44 kHz) in the clk_sys domain.
+//   clk_sys = 74.25 MHz * 115 / 8 / 20 = 53 367 187.5 Hz (f3_pll.sv)
+//   NTSC_PHASE_INC = round(315e6/88 * 2^40 / clk_sys), PAL_PHASE_INC = round(4433618.75 * 2^40 / clk_sys)
+//   COLORBURST_RANGE = {start, NTSC end, PAL end} in clk_sys cycles after hsync: 0.84, 4.16 and 5.0 us
+// The game takes player 1 only, so one N64 pad is polled and no gun is used.
+wire ana_pocket_blank;
+
+analogizer_layer #(
+    .MASTER_CLK_FREQ  ( 53_367_188 ),
+    .LINE_LENGTH      ( 320 ),
+    .NTSC_PHASE_INC   ( 40'd73748534142 ),
+    .PAL_PHASE_INC    ( 40'd91344805621 ),
+    .COLORBURST_RANGE ( {7'd45, 10'd222, 10'd267} ),
+    .N64_PADS         ( 1 )
+) analogizer (
+    .clk_74a ( clk_74a ), .reset_n ( reset_n ), .pll_locked ( pll_locked_core ),
+    .bridge_endian_little ( bridge_endian_little ), .bridge_addr ( bridge_addr ),
+    .bridge_rd ( bridge_rd ), .bridge_wr ( bridge_wr ), .bridge_wr_data ( bridge_wr_data ),
+    .bridge_rd_hit (), .bridge_rd_data ( ana_bridge_rd_data ),
+    // core_bridge_cmd already accepts every data slot: the router is not used
+    .slot_req ( 1'b0 ), .slot_id ( 16'd0 ), .core_slot_req (), .core_slot_ack ( 1'b1 ), .core_slot_ok ( 1'b1 ),
+    .slot_ack (), .slot_ok (),
+    // SNAC pads replace the Pocket controls of the players they are assigned to
+    .cont1_key_in ( cont1_key ), .cont2_key_in ( cont2_key ), .cont1_key_out ( cont1_key_mix ), .cont2_key_out ( cont2_key_mix ),
+    .cont1_joy_in ( cont1_joy ), .cont2_joy_in ( cont2_joy ), .cont1_joy_out ( cont1_joy_mix ), .cont2_joy_out ( cont2_joy_mix ),
+    // the game reads digital controls only: SNAC sticks act as the D-pad
+    .stick_analog ( 1'b0 ), .snac_p3_key (), .snac_p4_key (),
+
+    .clk_vid ( ana_clk ), .ce_pix ( ana_ce ),
+    .r ( ana_rgb[23:16] ), .g ( ana_rgb[15:8] ), .b ( ana_rgb[7:0] ),
+    .hs ( ana_hs ), .vs ( ana_vs ), .hblank ( ana_hb ), .vblank ( ana_vb ),
+    .pocket_blank_screen ( ana_pocket_blank ),
+
+    // no light gun games in the Taito F3 library
+    .gun_game ( 1'b0 ), .gun_active (), .gun_cal_btn ( 1'b0 ), .gun_adj_btn ( 5'd0 ),
+    .gun_aim_x (), .gun_aim_y (), .gun_fire (), .gun_bomb (), .gun_coin (),
+    .gun_two (), .gun_aim2_x (), .gun_aim2_y (), .gun_fire2 (), .gun_bomb2 (),
+    .gun_sync_low (),
+
+    .cart_tran_bank2 ( cart_tran_bank2 ), .cart_tran_bank2_dir ( cart_tran_bank2_dir ),
+    .cart_tran_bank3 ( cart_tran_bank3 ), .cart_tran_bank3_dir ( cart_tran_bank3_dir ),
+    .cart_tran_bank1 ( cart_tran_bank1 ), .cart_tran_bank1_dir ( cart_tran_bank1_dir ),
+    .cart_tran_bank0 ( cart_tran_bank0 ), .cart_tran_bank0_dir ( cart_tran_bank0_dir ),
+    .cart_tran_pin30 ( cart_tran_pin30 ), .cart_tran_pin30_dir ( cart_tran_pin30_dir ),
+    .cart_pin30_pwroff_reset ( cart_pin30_pwroff_reset ),
+    .cart_tran_pin31 ( cart_tran_pin31 ), .cart_tran_pin31_dir ( cart_tran_pin31_dir )
+);
+
+// "Blank Pocket screen" (analogizer.bin): black picture on the Pocket/Dock while the Analogizer is
+// on. Only the visible pixels are blanked; the end-of-line scaler slot commands pass.
+assign video_rgb = (ana_pocket_blank && video_de) ? 24'd0 : pocket_rgb;
 
 endmodule
 `default_nettype wire

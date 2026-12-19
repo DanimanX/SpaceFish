@@ -34,6 +34,16 @@ module f3_pocket_top (
 	output wire        video_vs,
 	output wire        video_hs,
 
+	// Native raster tap for the Analogizer layer (clk_sys domain, one clk_sys
+	// cycle of ana_ce per pixel; the data of a pixel is stable around ana_ce).
+	output wire        ana_clk,
+	output wire        ana_ce,
+	output wire [23:0] ana_rgb,
+	output wire        ana_hs,
+	output wire        ana_vs,
+	output wire        ana_hb,
+	output wire        ana_vb,
+
 	// Audio out to APF I2S DAC
 	output wire        audio_mclk,
 	output wire        audio_lrck,
@@ -1119,6 +1129,7 @@ module f3_pocket_top (
 
 	// Raster timing generator (MAME taito_f3.cpp)
 	wire vid_hsync, vid_vsync;
+	wire vid_ce_pix;
 	wire [7:0] dbg_vid_r, dbg_vid_g, dbg_vid_b;
 	rayforce_video u_vid_timing (
 		.clk        ( clk_sys ),
@@ -1145,7 +1156,7 @@ module f3_pocket_top (
 		.div_o      ( vid_div ),
 		.hcnt_o     ( vid_hcnt ),
 		.vcnt_o     ( vid_vcnt ),
-		.ce_pix     ( ),
+		.ce_pix     ( vid_ce_pix ),
 		.r          ( dbg_vid_r ), .g ( dbg_vid_g ), .b ( dbg_vid_b ),
 		.hblank     ( hblank ),
 		.vblank     ( vblank ),
@@ -1180,6 +1191,37 @@ module f3_pocket_top (
 	assign video_rgb = video_de ? active_rgb : (vid_vsync ? 24'h000000 : endline_cmd);
 	assign video_hs  = vid_hsync;
 	assign video_vs  = vid_vsync;
+
+	// -------------------------------------------------------------------------
+	// Analogizer video tap
+	//
+	// The raster generator advances hcnt/vcnt and rf_video_pipe updates its pixel
+	// on the same clk_sys edge on which vid_ce_pix rises (div 7 -> 0), so rgb,
+	// blanking and syncs are the new pixel's during the vid_ce_pix cycle. Pixel
+	// data and the one-cycle enable are registered together: this keeps the
+	// pipe's palette/mixer logic off the layer's input paths. The picture is the
+	// one the Pocket gets (including the debug overlay); the Pocket-only scaler
+	// command pixels are not part of it, they are not in active_rgb.
+	// -------------------------------------------------------------------------
+	reg        ana_ce_r = 1'b0, ana_hs_r = 1'b0, ana_vs_r = 1'b0, ana_hb_r = 1'b1, ana_vb_r = 1'b1;
+	reg [23:0] ana_rgb_r = 24'd0;
+	always @(posedge clk_sys) begin
+		ana_ce_r <= vid_ce_pix;
+		if (vid_ce_pix) begin
+			ana_rgb_r <= active_rgb;
+			ana_hs_r  <= vid_hsync;
+			ana_vs_r  <= vid_vsync;
+			ana_hb_r  <= hblank;
+			ana_vb_r  <= vblank;
+		end
+	end
+	assign ana_clk = clk_sys;
+	assign ana_ce  = ana_ce_r;
+	assign ana_rgb = ana_rgb_r;
+	assign ana_hs  = ana_hs_r;
+	assign ana_vs  = ana_vs_r;
+	assign ana_hb  = ana_hb_r;
+	assign ana_vb  = ana_vb_r;
 
 	// -------------------------------------------------------------------------
 	// 7. Sound Board (rf_sound_main + ES5505 + I2S)
