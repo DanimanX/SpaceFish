@@ -14,8 +14,10 @@ scandoubler (scanlines, HQ2x) and the PlayStation, N64 and PC Engine controllers
 all 308 M10K blocks and most of the LABs, and those stages need RAM and logic that are not free. They can come back
 when there is room (see [Lite and full builds](#lite-and-full-builds)).
 
-**Status: not tested on hardware. The CI run on the `analogizer` branch decides whether it fits and meets timing (see
-[Build](#build)); the numbers in that section are filled in from the workflow artifacts.**
+**Status: the code is complete, but it does not fit yet.** Even the lite build needs more LABs than the device has
+(1872 required, 1848 available, in the last run): the official core already fills the FPGA (98 % of the ALMs), so there
+is no room for the layer until logic is freed elsewhere (see [Where to find room](#where-to-find-room)). Nothing has
+been tested on hardware.
 
 ## Before you use it
 
@@ -146,15 +148,34 @@ Results of the first run (to be filled in from the workflow artifacts):
 
 | | Official v1.2.1 (baseline run) | With Analogizer (lite) |
 |---|---|---|
-| ALMs (of 18,480) | 18,146 (98 %) | pending |
-| M10K blocks (of 308) | 308 | pending |
-| Worst setup slack | −0.635 ns | pending |
+| ALMs (of 18,480) | 18,146 (98 %) | 18,452 after synthesis, **does not fit** |
+| LABs (of 1,848) | fits | **1,872 required** (first lite build: 1,859) |
+| M10K blocks (of 308) | 308 | 308 (the lite layer uses none) |
+| Worst setup slack | −0.635 ns | not reached (no fit) |
 
 **Timing of the official build** (measured with the `baseline` run of the workflow, Quartus 23.1): worst setup slack
 **−0.635 ns** (slow 0 °C corner) and −0.126 ns (slow 85 °C), both on the PLL output counter 1 clock domain; hold,
 recovery and removal are met. So the core as released is already slightly negative, and the CI timing gate defaults to
 `report` (a negative slack does not stop the package; `timing_gate=enforce` does). What matters for this port is that
 the lite build is not worse than the baseline.
+
+### Where to find room
+
+Synthesis of the lite layer (`analogizer-synth.yml`, usage by entity): about 315 ALUTs and 348 registers in total.
+The biggest parts: the serial-latch pad reader `serlatch_game_controller` (128 ALUTs, 54 registers), the two
+`sync_fix` blocks (35 + 35 ALUTs, 35 + 35 registers), the fractional strobe divider (32 + 32), and the clock-domain
+synchronizers (about 100 registers). A hand-written reader for DB15, NES and SNES, a simpler strobe divider and no
+`sync_fix` (SpaceFish's syncs are already clean) could take this to roughly half, but the baseline core leaves about
+zero LABs of margin, and Quartus' packing varies by a dozen LABs from one build to the next, so trimming the layer
+alone is not a safe plan. Candidates inside the core, from the same report (not touched in this branch):
+
+- `rayforce_video` takes 315 ALUTs; most of it is the hex-font debug overlay and its counters, switched by the
+  `dbg_overlay` core setting, which is a development aid.
+- The `dbg_*` counters and registers that feed that overlay in `f3_pocket_top.sv`.
+- `PHYSICAL_SYNTHESIS_REGISTER_DUPLICATION ON` in the QSF duplicates registers for timing; the core is already
+  negative in timing, so it may not be paying for itself.
+
+None of these is changed without the author's say-so: they alter the released core.
 
 ## Verification
 
