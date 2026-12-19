@@ -1,3 +1,4 @@
+// Modified 2026-12-19 for the SpaceFish port: macro ANALOGIZER_LITE removes the scandoubler, HQ2x, Y/C and YPbPr stages (RGBS and RGsB stay).
 // Modified 2026-12-15 by Javier (RndMnkIII), Sega X Board port: input i_n64_stick_dirs passed to the SNAC module. See Analogizer.md.
 // Modified 2026-12-16 by Javier (RndMnkIII), Sega X Board port: GunCon ports of the SNAC module. See Analogizer.md.
 // Modified 2026-12-10 and 2026-12-11 by Javier (RndMnkIII): Generic HS/VS/blanking sampling restored for the multi-core wrapper; the configuration synchronizer uses analogizer_synch (no shift-register RAM inference); N64_PADS parameter passed to the SNAC module (N64 Joybus pads). Analogizer support only; core logic unchanged. See Analogizer.md.
@@ -366,8 +367,15 @@ end
 	wire Hblank_Sd, Vblank_Sd ;
 	wire BLANKn_SD = ~(Hblank_Sd || Vblank_Sd) ;
 
+`ifdef ANALOGIZER_LITE
+	// Lite build: RGBS and RGsB only. Any other type gives RGBS at the native 15 kHz timing.
+	wire [3:0] video_type_eff = (analogizer_video_type == 4'h1) ? 4'h1 : 4'h0;
+`else
+	wire [3:0] video_type_eff = analogizer_video_type;
+`endif
+
 	always @(*) begin
-		case(analogizer_video_type)
+		case(video_type_eff)
 			4'h0: begin //RGBS
 				Rout = R_fix[7:2]&{6{ANALOGIZER_DE}};
 				Gout = G_fix[7:2]&{6{ANALOGIZER_DE}};
@@ -420,6 +428,10 @@ end
 	end
 
 	wire YPbPr_sync, YPbPr_blank;
+`ifdef ANALOGIZER_LITE
+	assign PrOut = 8'h0;  assign Yout = 8'h0;  assign PbOut = 8'h0;
+	assign YPbPr_sync = 1'b1;  assign YPbPr_blank = 1'b1;
+`else
 	vga_out ybpr_video
 	(
 		.clk(video_clk),
@@ -431,11 +443,15 @@ end
 		.csync_o(YPbPr_sync),
 		.de_o(YPbPr_blank)
 	);
+`endif
 
 	wire [23:0] yc_o ;
 	//wire yc_hs, yc_vs, 
 	wire yc_cs ;
 
+`ifdef ANALOGIZER_LITE
+	assign yc_o = 24'h0;  assign yc_cs = 1'b1;
+`else
 	yc_out_legacy yc_out
 	(
 		.clk(i_clk),
@@ -454,8 +470,14 @@ end
 		.vsync_o(),
 		.csync_o(yc_cs) //24bits output
 	);
+`endif
 
 	wire ce_pix_Sd ;
+`ifdef ANALOGIZER_LITE
+	assign ce_pix_Sd = 1'b0;  assign Hsync_Sd = 1'b1;  assign Vsync_Sd = 1'b1;
+	assign Hblank_Sd = 1'b0;  assign Vblank_Sd = 1'b0;
+	assign R_Sd = 8'h0;  assign G_Sd = 8'h0;  assign B_Sd = 8'h0;
+`else
 	scandoubler_2 #(.LENGTH(LINE_LENGTH), .HALF_DEPTH(0)) sd
 	(
 		.clk_vid(i_clk),
@@ -479,6 +501,7 @@ end
 		.g_out(G_Sd),
 		.b_out(B_Sd)
 	);
+`endif
 
 	reg Hsync_SL, Vsync_SL, Hblank_SL, Vblank_SL ;
 	reg [7:0] R_SL, G_SL, B_SL ;
@@ -499,6 +522,9 @@ end
 
 wire [23:0] vga_data_sl ;
 wire        vga_vs_sl, vga_hs_sl ;
+`ifdef ANALOGIZER_LITE
+assign vga_data_sl = 24'h0;  assign vga_hs_sl = 1'b1;  assign vga_vs_sl = 1'b1;
+`else
 scanlines_analogizer #(0) VGA_scanlines
 (
 	.clk(video_clk),
@@ -517,7 +543,7 @@ scanlines_analogizer #(0) VGA_scanlines
 	.de_out(),
 	.ce_out()
 );
-
+`endif
 
 	//infer tri-state buffers for cartridge data signals
 	//BK0

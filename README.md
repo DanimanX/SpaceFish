@@ -24,7 +24,7 @@ An openFPGA port of the **Taito F3 Arcade System** for the **Analogue Pocket**, 
 - **Configurable Turbo / Auto-Fire:** Frame-synchronized auto-fire (`Off`, `10 Hz`, `15 Hz`, `30 Hz`) with independent per-button enable for Buttons 1–4 in Core Settings.
 - **Persistent 93C46 EEPROM NVRAM:** Automatic load and save of per-game `.sav` EEPROM data (`/Saves/taitof3/danimanx.SpaceFish/<game>.sav`) for cabinet settings, high scores, and clean subsequent boots on titles like *Bubble Memories*.
 - **Full Dock & Custom Controls Support:** Configured for handheld and dock play with APF-compliant remappable action buttons and Start+Select chords.
-- **Analogizer (branch `analogizer`):** analog video (RGBS, RGsB, YPbPr, Y/C, 31 kHz scandoubler) and SNAC controllers on player 1 through the [Analogizer](https://github.com/RndMnkIII/Analogizer/wiki) adapter. Built by GitHub Actions; see [`Analogizer.md`](Analogizer.md). Not tested on hardware.
+- **Analogizer (branch `analogizer`):** analog video (RGBS at 15 kHz) and SNAC controllers (DB15, NES, SNES) on player 1 through the [Analogizer](https://github.com/RndMnkIII/Analogizer/wiki) adapter. Built by GitHub Actions; see [`Analogizer.md`](Analogizer.md). Not tested on hardware.
 
 ---
 

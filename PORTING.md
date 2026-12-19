@@ -107,6 +107,7 @@ raster is tapped in `f3_pocket_top.sv` on `clk_sys` (pixel enable = `clk_sys / 8
 fed to `analogizer_layer` in `core_top.v`; the cartridge port, no longer tied off, carries the analog video and the
 SNAC pads, which are merged into player 1's `cont1_key`.
 
-Resource note: the 308 M10K blocks are already used (section 4), so the scandoubler / HQ2x line buffers are built in
-MLAB (`ANALOGIZER_LINEBUF_MLAB`, set in `pocket_spacefish.qsf`). This trades about 140 MLABs of LAB space for the
-M10K blocks that do not exist. The fit and timing result comes from the CI build; see [`Analogizer.md`](Analogizer.md).
+Resource note: the 308 M10K blocks are already used (section 4) and the LABs are nearly full, so the branch builds the
+**lite** layer (`ANALOGIZER_LITE` in `pocket_spacefish.qsf`): RGBS at 15 kHz and DB15 / NES / SNES only. The
+scandoubler / HQ2x line buffers, Y/C, YPbPr and the PlayStation, N64 and PC Engine readers are left out until there is
+room; the full layer can be built by hand with the workflow's `variant = full`. See [`Analogizer.md`](Analogizer.md).

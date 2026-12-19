@@ -2,8 +2,9 @@ Unofficial **Analogizer** build of the SpaceFish (Taito F3) core for Analogue Po
 
 ## What it adds
 
-- Analog video on the Analogizer adapter: RGBS, RGsB, YPbPr, Y/C and 31 kHz scandoubler (scanlines or HQ2x).
-- SNAC controllers on player 1: DB15, NES, SNES, PC Engine, PlayStation and N64.
+- Analog video on the Analogizer adapter: RGBS (and RGsB) at the native 15 kHz.
+- SNAC controllers on player 1: DB15, NES and SNES.
+- Left out for now, for lack of free FPGA resources: Y/C, YPbPr, the 31 kHz scandoubler / HQ2x, and the PlayStation, N64 and PC Engine controllers.
 - The Pocket and Dock video and the game logic are unchanged.
 
 Full guide: [Analogizer.md](https://github.com/RndMnkIII/SpaceFish/blob/analogizer/Analogizer.md)
@@ -16,6 +17,6 @@ Settings are read from `Assets/analogizer/common/analogizer.bin`.
 
 ## Status
 
-Pre-release. It builds and meets timing in GitHub Actions; it has not been tested on hardware.
+Pre-release. It builds and meets timing in GitHub Actions (the release workflow checks it); it has not been tested on hardware.
 
 Source code: this tag (GPL-3.0-or-later).

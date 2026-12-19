@@ -757,8 +757,12 @@ set_instance_assignment -name ALLOW_SYNCH_CTRL_USAGE OFF -to *|SDRAM_*
 set_global_assignment -name QIP_FILE spacefish_pocket.qip
 # Analogizer layer (cartridge port video + SNAC), added 2026-12-19 by RndMnkIII. See Analogizer.md.
 set_global_assignment -name QIP_FILE analogizer/analogizer.qip
-# SpaceFish already uses all 308 M10K blocks of the device: the line buffers of the Analogizer
-# scandoubler / HQ2x are built in MLAB instead (analogizer/rtl/hq2x.sv).
+# SpaceFish already uses all 308 M10K blocks and most of the LABs, so this build is the LITE one:
+# RGBS / RGsB at the native 15 kHz and SNAC DB15 / NES / SNES only. ANALOGIZER_LITE removes the
+# scandoubler, HQ2x, Y/C, YPbPr and the PlayStation, N64, PC Engine and GunCon readers.
+# Remove the next line (and see ANALOGIZER_LINEBUF_MLAB below) to build the full layer.
+set_global_assignment -name VERILOG_MACRO "ANALOGIZER_LITE=1"
+# Full layer only: the scandoubler / HQ2x line buffers are built in MLAB (analogizer/rtl/hq2x.sv).
 set_global_assignment -name VERILOG_MACRO "ANALOGIZER_LINEBUF_MLAB=1"
 set_global_assignment -name NUM_PARALLEL_PROCESSORS ALL
 set_global_assignment -name SEED 1

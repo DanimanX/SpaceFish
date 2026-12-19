@@ -16,6 +16,12 @@ on:
         description: "Quartus container image"
         required: false
         default: "chriz2600/quartus-lite:23.1.1"
+      variant:
+        description: "lite: RGBS and SNAC DB15/NES/SNES (as in the QSF). full: the whole Analogizer layer (scandoubler, HQ2x, Y/C, YPbPr, PSX, N64, PCE), which may not fit"
+        required: false
+        default: "lite"
+        type: choice
+        options: [lite, full]
       linebuf:
         description: "Line buffers of the Analogizer scandoubler: mlab (as in the QSF) or auto (the fitter chooses, may need M10K)"
         required: false
@@ -56,6 +62,7 @@ jobs:
       IMAGE: ${{ github.event.inputs.quartus_image || 'chriz2600/quartus-lite:23.1.1' }}
       SEED: ${{ github.event.inputs.seed }}
       LINEBUF: ${{ github.event.inputs.linebuf || 'mlab' }}
+      VARIANT: ${{ github.event.inputs.variant || 'lite' }}
       TIMING_GATE: ${{ github.event.inputs.timing_gate || 'enforce' }}
     steps:
       - uses: actions/checkout@v4
@@ -71,6 +78,9 @@ jobs:
         run: |
           [[ "$SEED" =~ ^[0-9]+$ ]] || { echo "::error::seed must be a number"; exit 1; }
           printf '\nset_global_assignment -name SEED %s\n' "$SEED" >> src/fpga/pocket_spacefish.qsf
+      - name: Build the full Analogizer layer
+        if: env.VARIANT == 'full'
+        run: sed -i '/VERILOG_MACRO "ANALOGIZER_LITE=1"/d' src/fpga/pocket_spacefish.qsf
       - name: Let the fitter place the line buffers
         if: env.LINEBUF == 'auto'
         run: |

@@ -1,3 +1,4 @@
+// Modified 2026-12-19 for the SpaceFish port: macro ANALOGIZER_LITE removes the N64, PlayStation, GunCon and PC Engine readers (DB15, NES and SNES stay).
 // Modified 2026-12-15 by Javier (RndMnkIII), Sega X Board port: input i_n64_stick_dirs passed to the N64 module. See Analogizer.md.
 // Modified 2026-12-16 by Javier (RndMnkIII), Sega X Board port: GunCon on the PSX pins (guncon_sio.sv), as in Analogizer Toolbox, player 1 on port 1 and player 2 on port 2. See Analogizer.md.
 //This module encapsulates all Analogizer adapter SNAC controllers
@@ -246,6 +247,16 @@ module openFPGA_Pocket_Analogizer_SNAC #(parameter MASTER_CLK_FREQ=50_000_000, p
     wire  [7:4] n64_bk0_out;
     wire  [3:0] n64_present;
     wire [63:0] n64_key, n64_joy;
+`ifdef ANALOGIZER_LITE
+    // Lite build (DB15, NES, SNES only): no N64 engine, pins left as inputs
+    assign n64_p30_dir = 1'b0;
+    assign n64_p31_dir = 1'b0;
+    assign n64_bk0_dir = 1'b0;
+    assign n64_bk0_out = 4'hf;
+    assign n64_present = 4'h0;
+    assign n64_key     = 64'h0;
+    assign n64_joy     = 64'h0;
+`else
     analogizer_n64 #(.CLK_HZ(MASTER_CLK_FREQ), .N_PADS(N64_PADS)) n64
     (
         .i_clk(i_clk),
@@ -260,6 +271,7 @@ module openFPGA_Pocket_Analogizer_SNAC #(parameter MASTER_CLK_FREQ=50_000_000, p
         .o_key(n64_key),
         .o_joy(n64_joy)
     );
+`endif
 
     //Configuration:
     localparam CONF_A = 1'b0;
@@ -438,6 +450,18 @@ module openFPGA_Pocket_Analogizer_SNAC #(parameter MASTER_CLK_FREQ=50_000_000, p
     wire PSX_SNAC_OUT2 ;
     wire pad_sck, pad_cmd, pad_att1, pad_att2;          // PSX pad reader
     wire gun_sck, gun_cmd, gun_att1, gun_att2;          // GunCon
+`ifdef ANALOGIZER_LITE
+    // Lite build: no PlayStation pad reader and no GunCon
+    assign psx_key1 = 16'h0;  assign psx_key2 = 16'h0;
+    assign psx_joy1 = 32'h80808080;  assign psx_joy2 = 32'h80808080;
+    assign pad_sck = 1'b0;  assign pad_cmd = 1'b1;  assign pad_att1 = 1'b1;  assign pad_att2 = 1'b1;
+    assign gun_sck = 1'b0;  assign gun_cmd = 1'b1;  assign gun_att1 = 1'b1;  assign gun_att2 = 1'b1;
+    assign o_gun_seen = 1'b0;  assign DBG_TX = 4'h0;
+    assign o_gun_done_tgl = 1'b0;  assign o_gun_ok = 1'b0;
+    assign o_gun_btn = 16'h0;  assign o_gun_x = 16'h0;  assign o_gun_y = 16'h0;
+    assign o_gun_upd1 = 1'b0;  assign o_gun_upd2 = 1'b0;  assign o_gun_ok2 = 1'b0;
+    assign o_gun_btn2 = 16'h0;  assign o_gun_x2 = 16'h0;  assign o_gun_y2 = 16'h0;
+`else
     analogizer_psx #(.MASTER_CLK_FREQ(MASTER_CLK_FREQ)) psx (
         .i_clk(i_clk),
         .i_rst(reset_on_change),
@@ -470,6 +494,7 @@ module openFPGA_Pocket_Analogizer_SNAC #(parameter MASTER_CLK_FREQ=50_000_000, p
         .buttons(o_gun_btn), .x(o_gun_x), .y(o_gun_y),
         .upd1(o_gun_upd1), .upd2(o_gun_upd2), .ok2(o_gun_ok2), .buttons2(o_gun_btn2), .x2(o_gun_x2), .y2(o_gun_y2)
     );
+`endif
 
     assign SNAC_IO3_B    = i_gun_ena ? gun_sck  : pad_sck;
     assign SNAC_IO6_B    = i_gun_ena ? gun_cmd  : pad_cmd;
@@ -519,6 +544,9 @@ module openFPGA_Pocket_Analogizer_SNAC #(parameter MASTER_CLK_FREQ=50_000_000, p
     wire PCE_SNAC_OUT1 ;
     wire PCE_SNAC_OUT2 ;
 
+`ifdef ANALOGIZER_LITE
+    assign pce_p1 = 16'h0;  assign PCE_SNAC_OUT1 = 1'b0;  assign PCE_SNAC_OUT2 = 1'b0;
+`else
     pcengine_game_controller #(.MASTER_CLK_FREQ(MASTER_CLK_FREQ), .PULSE_CLR_LINE(1'b1)) pcegc1
     (
         .i_clk(i_clk),
@@ -532,10 +560,16 @@ module openFPGA_Pocket_Analogizer_SNAC #(parameter MASTER_CLK_FREQ=50_000_000, p
         .o_sel(PCE_SNAC_OUT2), //shared for 2 controllers
         .i_dat({SNAC_IN7,SNAC_IO3_A,SNAC_IO6_A,SNAC_IN4}) //data from controller
     );
+`endif
 
 wire [15:0] pce_multitap_p1, pce_multitap_p2, pce_multitap_p3, pce_multitap_p4;
 wire PCE_MULTITAP_SNAC_OUT1, PCE_MULTITAP_SNAC_OUT2;
 
+`ifdef ANALOGIZER_LITE
+assign pce_multitap_p1 = 16'h0;  assign pce_multitap_p2 = 16'h0;
+assign pce_multitap_p3 = 16'h0;  assign pce_multitap_p4 = 16'h0;
+assign PCE_MULTITAP_SNAC_OUT1 = 1'b0;  assign PCE_MULTITAP_SNAC_OUT2 = 1'b0;
+`else
 pcengine_game_controller_multitap #(.MASTER_CLK_FREQ(MASTER_CLK_FREQ)) pcegmutitap
 (
         .i_clk(i_clk),
@@ -553,6 +587,7 @@ pcengine_game_controller_multitap #(.MASTER_CLK_FREQ(MASTER_CLK_FREQ)) pcegmutit
     .o_sel(PCE_MULTITAP_SNAC_OUT2), //shared for 2 controllers
     .i_dat({SNAC_IN7,SNAC_IO3_A,SNAC_IO6_A,SNAC_IN4}) //data from controller
 );
+`endif
 
     always @(*) begin
         p1_joy_state = 32'h80808080; //analog stick neutral position value
